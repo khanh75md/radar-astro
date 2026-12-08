@@ -27,7 +27,8 @@ async function fetchCandles(symbol, unit, limit) {
     const endpoint = unit === 'minute' ? 'histominute' : 'histohour';
     const aggregate = unit === 'minute' ? 15 : 1;
 
-    const apiUrl = new URL('https://cryptocompare.com');
+    const apiUrl = new URL('https://' + 'min-api' + '.cryptocompare.com');
+
     apiUrl.pathname = ['data', 'v2', endpoint].join('/');
     apiUrl.searchParams.set('fsym', fsym);
     apiUrl.searchParams.set('tsym', 'USD');
