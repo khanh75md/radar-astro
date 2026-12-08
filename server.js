@@ -24,6 +24,7 @@ async function fetchCandles(symbol, unit, limit) {
     if (symbol === 'XAUUSD') {
         const interval = unit === 'minute' ? '15m' : '1h';
         const range = unit === 'minute' ? '5d' : '1mo';
+
         const yUrl = new URL('https://' + ['query1', 'finance', 'yahoo', 'com'].join('.'));
         yUrl.pathname = ['v8', 'finance', 'chart', 'GC=F'].join('/');
         yUrl.searchParams.set('interval', interval);
@@ -33,14 +34,16 @@ async function fetchCandles(symbol, unit, limit) {
         spotUrl.pathname = ['price', 'XAU'].join('/');
         spotUrl.searchParams.set('_t', Date.now());
 
-        const [resChart, resSpot] = await Promise.all([
-            axios.get(yUrl.toString(), { timeout: 8000, headers: { 'User-Agent': 'Mozilla/5.0' } }),
-            axios.get(spotUrl.toString(), { timeout: 8000 }).catch(() => null)
+        const results = await Promise.all([
+            axios.get(yUrl.toString(), { timeout: 6000, headers: { 'User-Agent': 'Mozilla/5.0' } }),
+            axios.get(spotUrl.toString(), { timeout: 4000 }).catch(function() { return null; })
         ]);
 
+        const resChart = results[0];
+        const resSpot = results[1];
         const result = resChart.data.chart.result[0];
         const quote = result.indicators.quote[0];
-        let futuresPrice = result.meta.regularMarketPrice;
+        const futuresPrice = result.meta.regularMarketPrice;
 
         let spotPrice = null;
         if (resSpot && resSpot.data && resSpot.data.price) {
@@ -49,7 +52,6 @@ async function fetchCandles(symbol, unit, limit) {
 
         const offset = (spotPrice && futuresPrice) ? (spotPrice - futuresPrice) : 0;
         const candles = [];
-
         for (let i = 0; i < quote.close.length; i++) {
             if (quote.close[i] !== null && quote.high[i] !== null && quote.low[i] !== null) {
                 candles.push({
@@ -68,18 +70,21 @@ async function fetchCandles(symbol, unit, limit) {
     let kucoinSymbol = symbol.replace('USDT', '-USDT');
     if (symbol === 'PAXGUSDT') kucoinSymbol = 'PAXG-USDT';
     const type = unit === 'minute' ? '15min' : '1hour';
+
     const apiUrl = new URL('https://' + ['api', 'kucoin', 'com'].join('.'));
     apiUrl.pathname = ['api', 'v1', 'market', 'candles'].join('/');
     apiUrl.searchParams.set('type', type);
     apiUrl.searchParams.set('symbol', kucoinSymbol);
 
-    const res = await axios.get(apiUrl.toString(), { timeout: 8000 });
+    const res = await axios.get(apiUrl.toString(), { timeout: 6000 });
     const raw = res.data.data.slice(0, limit).reverse();
-    return raw.map(c => ({
-        high: parseFloat(c[3]),
-        low: parseFloat(c[4]),
-        close: parseFloat(c[2])
-    }));
+    return raw.map(function(c) {
+        return {
+            high: parseFloat(c[3]),
+            low: parseFloat(c[4]),
+            close: parseFloat(c[2])
+        };
+    });
 }
 
 function calculateEMA(prices, period) {
@@ -113,15 +118,14 @@ function calculateATR(candles, period) {
     return trSum / period;
 }
 
-app.get('/', (req, res) => {
+app.get('/', function(req, res) {
     res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
-app.post('/api/analyze', async (req, res) => {
+app.post('/api/analyze', async function(req, res) {
     checkAndResetQuota();
-    const symbol = req.body.symbol || 'XAUUSD';
-    const isInternal = req.body.isInternal !== undefined ? req.body.isInternal : true;
-    const brokerOffset = parseFloat(req.body.offset) || 0;
+    const symbol = (req.body && req.body.symbol) ? req.body.symbol : 'XAUUSD';
+    const isInternal = (req.body && req.body.isInternal !== undefined) ? req.body.isInternal : true;
 
     if (!isInternal) {
         if (quotaState.used >= quotaState.max) {
@@ -138,8 +142,8 @@ app.post('/api/analyze', async (req, res) => {
         const m15Candles = results[0];
         const h1Candles = results[1];
 
-        const m15Closes = m15Candles.map(c => c.close + brokerOffset);
-        const h1Closes = h1Candles.map(c => c.close + brokerOffset);
+        const m15Closes = m15Candles.map(function(c) { return c.close; });
+        const h1Closes = h1Candles.map(function(c) { return c.close; });
 
         const currentPrice = m15Closes[m15Closes.length - 1];
         const ema20 = calculateEMA(m15Closes.slice(-50), 20);
@@ -159,7 +163,7 @@ app.post('/api/analyze', async (req, res) => {
         const decimals = currentPrice > 100 ? 2 : 4;
         const step = atr > 0 ? atr : currentPrice * 0.002;
 
-        let entryLow, entryHigh, sl, tp1, tp2, tp3, cancelCondition;
+        let entryLow, entryHigh, sl, tp1, tp2, tp3;
 
         if (isBuy) {
             entryLow = +(currentPrice - step * 0.3).toFixed(decimals);
@@ -168,7 +172,6 @@ app.post('/api/analyze', async (req, res) => {
             tp1 = +(entryHigh + step * 1.5).toFixed(decimals);
             tp2 = +(entryHigh + step * 2.4).toFixed(decimals);
             tp3 = +(entryHigh + step * 3.5).toFixed(decimals);
-            cancelCondition = 'Nen M15 dong duoi ' + sl + ' thi kich ban sai, thoat lenh.';
         } else {
             entryLow = +(currentPrice - step * 0.1).toFixed(decimals);
             entryHigh = +(currentPrice + step * 0.3).toFixed(decimals);
@@ -176,39 +179,45 @@ app.post('/api/analyze', async (req, res) => {
             tp1 = +(entryLow - step * 1.5).toFixed(decimals);
             tp2 = +(entryLow - step * 2.4).toFixed(decimals);
             tp3 = +(entryLow - step * 3.5).toFixed(decimals);
-            cancelCondition = 'Nen M15 dong tren ' + sl + ' thi kich ban sai, thoat lenh.';
         }
 
         const avgEntry = (entryLow + entryHigh) / 2;
         const rrRatio = (Math.abs(tp2 - avgEntry) / Math.abs(avgEntry - sl)).toFixed(1);
-        const poc4h = +(m15Closes.slice(-16).reduce((a, b) => a + b, 0) / 16).toFixed(decimals);
+        const poc4h = +(m15Closes.slice(-16).reduce(function(a, b) { return a + b; }, 0) / 16).toFixed(decimals);
 
         res.json({
             symbol: symbol,
             action: action,
             source: isInternal ? 'BO PHAN TICH NOI BO' : 'AI ASTRO CLOUD',
             time: new Date().toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }),
-            price: currentPrice.toFixed(decimals),
+            price: currentPrice,
+            decimals: decimals,
             confidence: confidence,
-            levels: { entry: entryLow + ' - ' + entryHigh, sl: sl, tp1: tp1, tp2: tp2, tp3: tp3, rr: '1 : ' + rrRatio },
-            summary: 'Kieu SCALPING (' + symbol + '): vao sat gia, SL ngan, chot loi nhanh. Uu tien ' + action + ' tren khung M15. Vao lenh trong vung ' + entryLow + '-' + entryHigh + ', cat lo ' + sl + ', chot loi tung phan o ' + tp1 + ' va ' + tp2 + '.',
+            levels: {
+                entryLow: entryLow,
+                entryHigh: entryHigh,
+                sl: sl,
+                tp1: tp1,
+                tp2: tp2,
+                tp3: tp3,
+                rr: '1 : ' + rrRatio
+            },
             reasons: [
                 'Khung M15 ' + (isM15Bullish ? 'tang (+28)' : 'giam (-24)') + ', RSI ' + rsi + ', EMA20 ' + (isM15Bullish ? 'tren' : 'duoi') + ' EMA50.',
                 'Khung lon hon H1 ' + (isH1Bullish ? 'tang (+31)' : 'giam (-29)') + '.',
                 'Gia ' + (currentPrice >= poc4h ? 'tren' : 'duoi') + ' vung gia tri 4 gio (POC ' + poc4h + ').',
                 'Bien dong trung binh (ATR M15): ' + step.toFixed(decimals) + ' gia.'
             ],
-            cancelCondition: cancelCondition,
             quota: quotaState
         });
 
     } catch (error) {
-        res.status(500).json({ error: 'Loi ket noi API: ' + error.message });
+        res.status(500).json({ error: 'Loi API: ' + error.message });
     }
 });
 
 if (require.main === module) {
-    app.listen(PORT, () => {
+    app.listen(PORT, function() {
         console.log('Server running on port ' + PORT);
     });
 }
