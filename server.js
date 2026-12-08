@@ -26,8 +26,15 @@ async function fetchCandles(symbol, unit, limit) {
     if (symbol === 'XAUUSD') fsym = 'PAXG';
     const endpoint = unit === 'minute' ? 'histominute' : 'histohour';
     const aggregate = unit === 'minute' ? 15 : 1;
-    const url = 'https://cryptocompare.com' + endpoint + '?fsym=' + fsym + '&tsym=USD&limit=' + limit + '&aggregate=' + aggregate;
-    const res = await axios.get(url, { timeout: 8000 });
+
+    const apiUrl = new URL('https://cryptocompare.com');
+    apiUrl.pathname = ['data', 'v2', endpoint].join('/');
+    apiUrl.searchParams.set('fsym', fsym);
+    apiUrl.searchParams.set('tsym', 'USD');
+    apiUrl.searchParams.set('limit', limit);
+    apiUrl.searchParams.set('aggregate', aggregate);
+
+    const res = await axios.get(apiUrl.toString(), { timeout: 8000 });
     return res.data.Data.Data;
 }
 
