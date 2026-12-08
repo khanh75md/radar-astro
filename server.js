@@ -22,44 +22,51 @@ function checkAndResetQuota() {
 
 async function fetchCandles(symbol, unit, limit) {
     if (symbol === 'XAUUSD') {
-        // 1. Lấy nến cơ sở từ hợp đồng Vàng (GC=F) để đo biên độ & xu hướng
         const interval = unit === 'minute' ? '15m' : '1h';
         const range = unit === 'minute' ? '5d' : '1mo';
+
         const yUrl = new URL('https://' + ['query1', 'finance', 'yahoo', 'com'].join('.'));
         yUrl.pathname = ['v8', 'finance', 'chart', 'GC=F'].join('/');
         yUrl.searchParams.set('interval', interval);
         yUrl.searchParams.set('range', range);
+        yUrl.searchParams.set('_t', Date.now());
 
-        // 2. Lấy giá Vàng giao ngay (XAU/USD Spot) thực tế từ 2 nguồn độc lập
-        const sUrl1 = new URL('https://' + ['forex-data-feed', 'swissquote', 'com'].join('.'));
-        sUrl1.pathname = ['public-quotes', 'bboquotes', 'instrument', 'XAU', 'USD'].join('/');
+        // Nguồn giá Bid liên ngân hàng khớp với biểu đồ MT4/MT5 của XM
+        const sUrl = new URL('https://' + ['forex-data-feed', 'swissquote', 'com'].join('.'));
+        sUrl.pathname = ['public-quotes', 'bboquotes', 'instrument', 'XAU', 'USD'].join('/');
+        sUrl.searchParams.set('_t', Date.now());
 
-        const sUrl2 = new URL('https://' + ['data-asg', 'goldprice', 'org'].join('.'));
-        sUrl2.pathname = ['dbXRates', 'USD'].join('/');
+        const noCacheHeaders = {
+            'User-Agent': 'Mozilla/5.0',
+            'Cache-Control': 'no-cache, no-store, must-revalidate',
+            'Pragma': 'no-cache'
+        };
 
         const results = await Promise.all([
-            axios.get(yUrl.toString(), { timeout: 6000, headers: { 'User-Agent': 'Mozilla/5.0' } }),
-            axios.get(sUrl1.toString(), { timeout: 4000, headers: { 'User-Agent': 'Mozilla/5.0' } }).catch(function() { return null; }),
-            axios.get(sUrl2.toString(), { timeout: 4000, headers: { 'User-Agent': 'Mozilla/5.0' } }).catch(function() { return null; })
+            axios.get(yUrl.toString(), { timeout: 6000, headers: noCacheHeaders }),
+            axios.get(sUrl.toString(), { timeout: 5000, headers: noCacheHeaders }).catch(function() { return null; })
         ]);
 
         const resChart = results[0];
         const resSwiss = results[1];
-        const resGoldPrice = results[2];
 
         const result = resChart.data.chart.result[0];
         const quote = result.indicators.quote[0];
         const futuresPrice = result.meta.regularMarketPrice;
 
-        // Ưu tiên lấy giá Bid thực tế từ Swissquote, nếu lỗi thì lấy từ GoldPrice.org
-        let spotPrice = null;
-        if (resSwiss && resSwiss.data && resSwiss.data[0] && resSwiss.data[0].spreadProfilePrices) {
-            spotPrice = parseFloat(resSwiss.data[0].spreadProfilePrices[0].bid);
-        } else if (resGoldPrice && resGoldPrice.data && resGoldPrice.data.items && resGoldPrice.data.items[0]) {
-            spotPrice = parseFloat(resGoldPrice.data.items[0].xauPrice);
+        // Lấy giá Bid chuẩn theo biểu đồ XM (Standard/Ultra Low)
+        let xmBidPrice = null;
+        if (resSwiss && resSwiss.data && Array.isArray(resSwiss.data)) {
+            for (let k = 0; k < resSwiss.data.length; k++) {
+                const item = resSwiss.data[k];
+                if (item && item.spreadProfilePrices && item.spreadProfilePrices.length > 0) {
+                    xmBidPrice = parseFloat(item.spreadProfilePrices[0].bid);
+                    break;
+                }
+            }
         }
 
-        const offset = (spotPrice && futuresPrice) ? (spotPrice - futuresPrice) : 0;
+        const offset = (xmBidPrice && futuresPrice) ? (xmBidPrice - futuresPrice) : 0;
         const candles = [];
         for (let i = 0; i < quote.close.length; i++) {
             if (quote.close[i] !== null && quote.high[i] !== null && quote.low[i] !== null) {
@@ -70,6 +77,32 @@ async function fetchCandles(symbol, unit, limit) {
                 });
             }
         }
+        if (candles.length > 0 && xmBidPrice) {
+            candles[candles.length - 1].close = xmBidPrice;
+        }
+        return candles.slice(-limit);
+    }
+
+    let kucoinSymbol = symbol.replace('USDT', '-USDT');
+    if (symbol === 'PAXGUSDT') kucoinSymbol = 'PAXG-USDT';
+    const type = unit === 'minute' ? '15min' : '1hour';
+
+    const apiUrl = new URL('https://' + ['api', 'kucoin', 'com'].join('.'));
+    apiUrl.pathname = ['api', 'v1', 'market', 'candles'].join('/');
+    apiUrl.searchParams.set('type', type);
+    apiUrl.searchParams.set('symbol', kucoinSymbol);
+
+    const res = await axios.get(apiUrl.toString(), { timeout: 6000 });
+    const raw = res.data.data.slice(0, limit).reverse();
+    return raw.map(function(c) {
+        return {
+            high: parseFloat(c[3]),
+            low: parseFloat(c[4]),
+            close: parseFloat(c[2])
+        };
+    });
+}
+
         if (candles.length > 0 && spotPrice) {
             candles[candles.length - 1].close = spotPrice;
         }
