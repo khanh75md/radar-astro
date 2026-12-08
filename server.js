@@ -20,7 +20,6 @@ function checkAndResetQuota() {
     }
 }
 
-// Nguồn dữ liệu CryptoCompare Public API (Không bị chặn bởi Vercel/Cloud/Việt Nam)
 async function fetchCandles(symbol, unit, limit) {
     if (symbol === 'XAUUSD') {
         const interval = unit === 'minute' ? '15m' : '1h';
@@ -29,10 +28,11 @@ async function fetchCandles(symbol, unit, limit) {
         yUrl.pathname = ['v8', 'finance', 'chart', 'GC=F'].join('/');
         yUrl.searchParams.set('interval', interval);
         yUrl.searchParams.set('range', range);
+        yUrl.searchParams.set('_t', Date.now());
 
-                // Lấy giá Vàng giao ngay (XAU/USD Spot) trực tiếp, chống lưu cache
-        const spotUrl = new URL('https://' + ['api', 'gold-api', 'com'].join('.'));
-        spotUrl.pathname = ['price', 'XAU'].join('/');
+        // Nguồn giá XAU/USD Spot liên ngân hàng (Swissquote Live)
+        const spotUrl = new URL('https://' + ['forex-data-feed', 'swissquote', 'com'].join('.'));
+        spotUrl.pathname = ['public-quotes', 'bboquotes', 'instrument', 'XAU', 'USD'].join('/');
         spotUrl.searchParams.set('_t', Date.now());
 
         const [resChart, resSpot] = await Promise.all([
@@ -44,10 +44,13 @@ async function fetchCandles(symbol, unit, limit) {
         const quote = result.indicators.quote[0];
         let futuresPrice = result.meta.regularMarketPrice;
 
-        // Lấy giá khớp lệnh thực tế của XAU/USD
+        // Lấy trực tiếp giá Bid của XAU/USD Spot (chuẩn như chart MT4/MT5/TradingView)
         let spotPrice = null;
-        if (resSpot && resSpot.data && resSpot.data.price) {
-            spotPrice = parseFloat(resSpot.data.price);
+        if (resSpot && Array.isArray(resSpot.data) && resSpot.data[0] && resSpot.data[0].spreadProfilePrices) {
+            const prices = resSpot.data[0].spreadProfilePrices;
+            // Ưu tiên gói Prime/Elite có spread sát nhất
+            const prime = prices.find(p => p.spreadProfile === 'prime') || prices[0];
+            spotPrice = parseFloat(prime.bid);
         }
 
         const offset = (spotPrice && futuresPrice) ? (spotPrice - futuresPrice) : 0;
@@ -84,8 +87,6 @@ async function fetchCandles(symbol, unit, limit) {
         close: parseFloat(c[2])
     }));
 }
-
-
 
 function calculateEMA(prices, period) {
     const k = 2 / (period + 1);
@@ -126,6 +127,7 @@ app.post('/api/analyze', async (req, res) => {
     checkAndResetQuota();
     const symbol = req.body.symbol || 'XAUUSD';
     const isInternal = req.body.isInternal !== undefined ? req.body.isInternal : true;
+    const userOffset = parseFloat(req.body.offset) || 0;
 
     if (!isInternal) {
         if (quotaState.used >= quotaState.max) {
@@ -142,8 +144,8 @@ app.post('/api/analyze', async (req, res) => {
         const m15Candles = results[0];
         const h1Candles = results[1];
 
-        const m15Closes = m15Candles.map(c => c.close);
-        const h1Closes = h1Candles.map(c => c.close);
+        const m15Closes = m15Candles.map(c => c.close + userOffset);
+        const h1Closes = h1Candles.map(c => c.close + userOffset);
 
         const currentPrice = m15Closes[m15Closes.length - 1];
         const ema20 = calculateEMA(m15Closes.slice(-50), 20);
@@ -187,11 +189,12 @@ app.post('/api/analyze', async (req, res) => {
         const rrRatio = (Math.abs(tp2 - avgEntry) / Math.abs(avgEntry - sl)).toFixed(1);
         const poc4h = +(m15Closes.slice(-16).reduce((a, b) => a + b, 0) / 16).toFixed(decimals);
 
+        res.set('Cache-Control', 'no-store');
         res.json({
             symbol: symbol,
             action: action,
             source: isInternal ? 'BO PHAN TICH NOI BO' : 'AI ASTRO CLOUD',
-            time: new Date().toTimeString().split(' ')[0],
+            time: new Date().toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }),
             price: currentPrice.toFixed(decimals),
             confidence: confidence,
             levels: { entry: entryLow + ' - ' + entryHigh, sl: sl, tp1: tp1, tp2: tp2, tp3: tp3, rr: '1 : ' + rrRatio },
