@@ -27,7 +27,7 @@ async function fetchCandles(symbol, unit, limit) {
         kucoinSymbol = 'PAXG-USDT';
     }
     const type = unit === 'minute' ? '15min' : '1hour';
-    const apiUrl = new URL('https://' + 'https://kucoin.com');
+        const apiUrl = new URL('https://' + ['api', 'kucoin', 'com'].join('.'));
     apiUrl.pathname = ['api', 'v1', 'market', 'candles'].join('/');
     apiUrl.searchParams.set('type', type);
     apiUrl.searchParams.set('symbol', kucoinSymbol);
