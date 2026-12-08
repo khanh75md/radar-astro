@@ -26,7 +26,7 @@ async function fetchCandles(symbol, unit, limit) {
         const interval = unit === 'minute' ? '15m' : '1h';
         const range = unit === 'minute' ? '5d' : '1mo';
         const yUrl = new URL('https://' + ['query1', 'finance', 'yahoo', 'com'].join('.'));
-        yUrl.pathname = ['v8', 'finance', 'chart', 'XAUUSD=X'].join('/');
+        yUrl.pathname = ['v8', 'finance', 'chart', 'GC=F'].join('/');
         yUrl.searchParams.set('interval', interval);
         yUrl.searchParams.set('range', range);
 
