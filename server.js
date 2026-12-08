@@ -28,30 +28,34 @@ async function fetchCandles(symbol, unit, limit) {
         yUrl.pathname = ['v8', 'finance', 'chart', 'GC=F'].join('/');
         yUrl.searchParams.set('interval', interval);
         yUrl.searchParams.set('range', range);
-        yUrl.searchParams.set('_t', Date.now());
 
         const spotUrl = new URL('https://' + ['api', 'gold-api', 'com'].join('.'));
         spotUrl.pathname = ['price', 'XAU'].join('/');
         spotUrl.searchParams.set('_t', Date.now());
 
         const [resChart, resSpot] = await Promise.all([
-            axios.get(yUrl.toString(), { timeout: 8000, headers: { 'User-Agent': 'Mozilla/5.0', 'Cache-Control': 'no-cache' } }),
-            axios.get(spotUrl.toString(), { timeout: 8000, headers: { 'Cache-Control': 'no-cache' } }).catch(() => null)
+            axios.get(yUrl.toString(), { timeout: 8000, headers: { 'User-Agent': 'Mozilla/5.0' } }),
+            axios.get(spotUrl.toString(), { timeout: 8000 }).catch(() => null)
         ]);
 
         const result = resChart.data.chart.result[0];
         const quote = result.indicators.quote[0];
         let futuresPrice = result.meta.regularMarketPrice;
-        let spotPrice = (resSpot && resSpot.data && resSpot.data.price) ? parseFloat(resSpot.data.price) : null;
 
-        const baseOffset = (spotPrice && futuresPrice) ? (spotPrice - futuresPrice) : 0;
+        let spotPrice = null;
+        if (resSpot && resSpot.data && resSpot.data.price) {
+            spotPrice = parseFloat(resSpot.data.price);
+        }
+
+        const offset = (spotPrice && futuresPrice) ? (spotPrice - futuresPrice) : 0;
         const candles = [];
+
         for (let i = 0; i < quote.close.length; i++) {
             if (quote.close[i] !== null && quote.high[i] !== null && quote.low[i] !== null) {
                 candles.push({
-                    high: quote.high[i] + baseOffset,
-                    low: quote.low[i] + baseOffset,
-                    close: quote.close[i] + baseOffset
+                    high: quote.high[i] + offset,
+                    low: quote.low[i] + offset,
+                    close: quote.close[i] + offset
                 });
             }
         }
@@ -114,11 +118,10 @@ app.get('/', (req, res) => {
 });
 
 app.post('/api/analyze', async (req, res) => {
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     checkAndResetQuota();
     const symbol = req.body.symbol || 'XAUUSD';
     const isInternal = req.body.isInternal !== undefined ? req.body.isInternal : true;
-    const userOffset = parseFloat(req.body.offset) || 0;
+    const brokerOffset = parseFloat(req.body.offset) || 0;
 
     if (!isInternal) {
         if (quotaState.used >= quotaState.max) {
@@ -135,11 +138,10 @@ app.post('/api/analyze', async (req, res) => {
         const m15Candles = results[0];
         const h1Candles = results[1];
 
-        const m15Closes = m15Candles.map(c => c.close);
-        const h1Closes = h1Candles.map(c => c.close);
+        const m15Closes = m15Candles.map(c => c.close + brokerOffset);
+        const h1Closes = h1Candles.map(c => c.close + brokerOffset);
 
-        // Cộng trực tiếp độ lệch sàn của người dùng vào giá hiện tại
-        const currentPrice = m15Closes[m15Closes.length - 1] + userOffset;
+        const currentPrice = m15Closes[m15Closes.length - 1];
         const ema20 = calculateEMA(m15Closes.slice(-50), 20);
         const ema50 = calculateEMA(m15Closes, 50);
         const rsi = calculateRSI(m15Closes, 14);
@@ -179,7 +181,7 @@ app.post('/api/analyze', async (req, res) => {
 
         const avgEntry = (entryLow + entryHigh) / 2;
         const rrRatio = (Math.abs(tp2 - avgEntry) / Math.abs(avgEntry - sl)).toFixed(1);
-        const poc4h = +((m15Closes.slice(-16).reduce((a, b) => a + b, 0) / 16) + userOffset).toFixed(decimals);
+        const poc4h = +(m15Closes.slice(-16).reduce((a, b) => a + b, 0) / 16).toFixed(decimals);
 
         res.json({
             symbol: symbol,
