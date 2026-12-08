@@ -31,7 +31,6 @@ async function fetchCandles(symbol, unit, limit) {
         yUrl.searchParams.set('range', range);
         yUrl.searchParams.set('_t', Date.now());
 
-        // Nguồn giá Bid liên ngân hàng khớp với biểu đồ MT4/MT5 của XM
         const sUrl = new URL('https://' + ['forex-data-feed', 'swissquote', 'com'].join('.'));
         sUrl.pathname = ['public-quotes', 'bboquotes', 'instrument', 'XAU', 'USD'].join('/');
         sUrl.searchParams.set('_t', Date.now());
@@ -49,12 +48,10 @@ async function fetchCandles(symbol, unit, limit) {
 
         const resChart = results[0];
         const resSwiss = results[1];
-
         const result = resChart.data.chart.result[0];
         const quote = result.indicators.quote[0];
         const futuresPrice = result.meta.regularMarketPrice;
 
-        // Lấy giá Bid chuẩn theo biểu đồ XM (Standard/Ultra Low)
         let xmBidPrice = null;
         if (resSwiss && resSwiss.data && Array.isArray(resSwiss.data)) {
             for (let k = 0; k < resSwiss.data.length; k++) {
@@ -79,58 +76,6 @@ async function fetchCandles(symbol, unit, limit) {
         }
         if (candles.length > 0 && xmBidPrice) {
             candles[candles.length - 1].close = xmBidPrice;
-        }
-        return candles.slice(-limit);
-    }
-
-    let kucoinSymbol = symbol.replace('USDT', '-USDT');
-    if (symbol === 'PAXGUSDT') kucoinSymbol = 'PAXG-USDT';
-    const type = unit === 'minute' ? '15min' : '1hour';
-
-    const apiUrl = new URL('https://' + ['api', 'kucoin', 'com'].join('.'));
-    apiUrl.pathname = ['api', 'v1', 'market', 'candles'].join('/');
-    apiUrl.searchParams.set('type', type);
-    apiUrl.searchParams.set('symbol', kucoinSymbol);
-
-    const res = await axios.get(apiUrl.toString(), { timeout: 6000 });
-    const raw = res.data.data.slice(0, limit).reverse();
-    return raw.map(function(c) {
-        return {
-            high: parseFloat(c[3]),
-            low: parseFloat(c[4]),
-            close: parseFloat(c[2])
-        };
-    });
-}
-
-        if (candles.length > 0 && spotPrice) {
-            candles[candles.length - 1].close = spotPrice;
-        }
-        return candles.slice(-limit);
-    }
-
-    let kucoinSymbol = symbol.replace('USDT', '-USDT');
-    if (symbol === 'PAXGUSDT') kucoinSymbol = 'PAXG-USDT';
-    const type = unit === 'minute' ? '15min' : '1hour';
-
-    const apiUrl = new URL('https://' + ['api', 'kucoin', 'com'].join('.'));
-    apiUrl.pathname = ['api', 'v1', 'market', 'candles'].join('/');
-    apiUrl.searchParams.set('type', type);
-    apiUrl.searchParams.set('symbol', kucoinSymbol);
-
-    const res = await axios.get(apiUrl.toString(), { timeout: 6000 });
-    const raw = res.data.data.slice(0, limit).reverse();
-    return raw.map(function(c) {
-        return {
-            high: parseFloat(c[3]),
-            low: parseFloat(c[4]),
-            close: parseFloat(c[2])
-        };
-    });
-}
-
-        if (candles.length > 0 && spotPrice) {
-            candles[candles.length - 1].close = spotPrice;
         }
         return candles.slice(-limit);
     }
