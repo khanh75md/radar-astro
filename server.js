@@ -30,13 +30,13 @@ async function fetchCandles(symbol, unit, limit) {
         yUrl.searchParams.set('interval', interval);
         yUrl.searchParams.set('range', range);
 
-        const spotUrl = new URL('https://' + ['api', 'gold-api', 'com'].join('.'));
-        spotUrl.pathname = ['price', 'XAU'].join('/');
+                const spotUrl = new URL('https://' + ['forex-data-feed', 'swissquote', 'com'].join('.'));
+        spotUrl.pathname = ['public-quotes', 'bboquotes', 'instrument', 'XAU', 'USD'].join('/');
         spotUrl.searchParams.set('_t', Date.now());
 
         const results = await Promise.all([
             axios.get(yUrl.toString(), { timeout: 6000, headers: { 'User-Agent': 'Mozilla/5.0' } }),
-            axios.get(spotUrl.toString(), { timeout: 4000 }).catch(function() { return null; })
+            axios.get(spotUrl.toString(), { timeout: 5000 }).catch(function() { return null; })
         ]);
 
         const resChart = results[0];
@@ -46,9 +46,10 @@ async function fetchCandles(symbol, unit, limit) {
         const futuresPrice = result.meta.regularMarketPrice;
 
         let spotPrice = null;
-        if (resSpot && resSpot.data && resSpot.data.price) {
-            spotPrice = parseFloat(resSpot.data.price);
+        if (resSpot && resSpot.data && resSpot.data[0] && resSpot.data[0].spreadProfilePrices) {
+            spotPrice = parseFloat(resSpot.data[0].spreadProfilePrices[0].bid);
         }
+
 
         const offset = (spotPrice && futuresPrice) ? (spotPrice - futuresPrice) : 0;
         const candles = [];
