@@ -1,136 +1,162 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>RadarAstro AI</title>
-    <style>
-        :root {
-            --bg-main: #0c0d10; --bg-card: #14161b; --bg-box: #111317;
-            --border-gold: #8c6d23; --border-gold-light: #d4af37;
-            --text-gold: #e5c158; --text-green: #2ecc71; --text-red: #ff4d4f;
-            --text-white: #f0f2f5; --text-muted: #9aa0a6;
-        }
-        * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
-        body { background: #050507; color: var(--text-white); display: flex; justify-content: center; padding: 14px; }
-        .app-container { width: 100%; max-width: 440px; background: var(--bg-main); border: 1px solid #2a2d35; border-radius: 16px; overflow: hidden; }
-        .top-banner { background: linear-gradient(90deg, #5c0a0a, #8a1111, #5c0a0a); padding: 10px 14px; font-size: 13px; font-weight: 700; border-bottom: 2px solid var(--border-gold); display: flex; justify-content: space-between; align-items: center; }
-        .symbol-select { background: #1a0505; color: var(--text-gold); border: 1px solid var(--border-gold); border-radius: 6px; padding: 4px 8px; font-weight: bold; cursor: pointer; }
-        .content { padding: 14px; display: flex; flex-direction: column; gap: 10px; }
-        .quota-box { background: var(--bg-card); border: 1px solid var(--border-gold); border-radius: 10px; padding: 12px; }
-        .quota-header { display: flex; justify-content: space-between; margin-bottom: 8px; font-weight: 700; color: var(--text-gold); font-size: 13px; }
-        .progress-bg { width: 100%; height: 6px; background: #262932; border-radius: 4px; overflow: hidden; margin-bottom: 8px; }
-        .progress-fill { height: 100%; background: linear-gradient(90deg, #b8860b, #f1c40f); width: 6%; transition: width 0.3s; }
-        .quota-sub { font-size: 12px; color: var(--text-muted); }
-        .control-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: var(--text-muted); }
-        .offset-box { display: flex; align-items: center; gap: 6px; background: var(--bg-card); border: 1px solid #2b2e38; padding: 4px 8px; border-radius: 6px; }
-        .offset-input { width: 65px; background: #0c0d10; border: 1px solid var(--border-gold); color: var(--text-gold); padding: 3px 6px; border-radius: 4px; font-weight: bold; text-align: center; }
-        .mode-toggle { background: #1f242d; border: 1px solid var(--border-gold); color: var(--text-gold); padding: 6px 10px; border-radius: 6px; font-size: 11px; cursor: pointer; font-weight: bold; }
-        .mode-toggle.active { background: var(--border-gold); color: #000; }
-        .signal-card { background: var(--bg-card); border: 1px solid #2b2e38; border-radius: 12px; padding: 14px; }
-        .signal-top { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
-        .signal-action { font-size: 28px; font-weight: 900; color: var(--text-green); }
-        .signal-action.sell { color: var(--text-red); }
-        .signal-meta { font-size: 11.5px; color: var(--text-muted); line-height: 1.5; }
-        .badge { background: #252830; color: #fff; padding: 2px 6px; border-radius: 4px; font-weight: 700; }
-        .confidence-row { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-muted); margin-bottom: 4px; }
-        .conf-bar-bg { width: 100%; height: 5px; background: #262932; border-radius: 3px; margin-bottom: 14px; }
-        .conf-bar-fill { height: 100%; background: var(--text-green); border-radius: 3px; width: 0%; transition: width 0.3s; }
-        .levels-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
-        .level-box { background: var(--bg-box); border: 1px solid var(--border-gold); border-radius: 8px; padding: 10px; }
-        .level-label { font-size: 11px; color: var(--text-muted); margin-bottom: 4px; }
-        .level-value { font-size: 15px; font-weight: 700; }
-        .val-green { color: var(--text-green); } .val-red { color: var(--text-red); } .val-white { color: #fff; }
-        .summary-box { background: #181a14; border: 1px solid var(--border-gold); border-radius: 8px; padding: 10px 12px; font-size: 13px; line-height: 1.5; margin-bottom: 14px; }
-        .section-title { font-size: 12px; font-weight: 700; color: var(--text-muted); margin-bottom: 6px; }
-        .reason-list { list-style: none; font-size: 12.5px; line-height: 1.6; color: #d1d5db; margin-bottom: 12px; }
-        .reason-list li::before { content: "> "; color: var(--text-gold); font-weight: bold; }
-        .risk-box { font-size: 12.5px; color: #fbbf24; margin-bottom: 10px; display: flex; gap: 6px; }
-        .cancel-box { font-size: 12px; color: var(--text-muted); padding-top: 8px; border-top: 1px dashed #2d313d; }
-        .action-bar { display: grid; grid-template-columns: 1.2fr 1fr; gap: 8px; margin-top: 10px; }
-        .btn { padding: 11px 10px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; border: 1px solid var(--border-gold-light); }
-        .btn-chart { background: #2b2310; color: var(--text-gold); }
-        .btn-speak { background: #16181d; color: #fff; }
-        .btn-scan { width: 100%; margin-top: 10px; padding: 12px; background: linear-gradient(90deg, #b8860b, #d4af37); color: #000; border: none; border-radius: 8px; font-weight: 800; font-size: 13px; cursor: pointer; }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RadarAstro AI</title>
+<style>
+:root{--bg-main:#0c0d10;--bg-card:#14161b;--bg-box:#111317;--border-gold:#8c6d23;--border-gold-light:#d4af37;--text-gold:#e5c158;--text-green:#2ecc71;--text-red:#ff4d4f;--text-white:#f0f2f5;--text-muted:#9aa0a6}
+*{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,-apple-system,sans-serif}
+body{background:#050507;color:var(--text-white);display:flex;justify-content:center;padding:16px}
+.app-container{width:100%;max-width:440px;background:var(--bg-main);border:1px solid #2a2d35;border-radius:16px;overflow:hidden}
+.top-banner{background:linear-gradient(90deg,#5c0a0a,#8a1111,#5c0a0a);padding:10px 16px;font-size:13px;font-weight:700;border-bottom:2px solid var(--border-gold);display:flex;justify-content:space-between;align-items:center}
+.symbol-select{background:#1a0505;color:var(--text-gold);border:1px solid var(--border-gold);border-radius:6px;padding:5px 8px;font-weight:bold;cursor:pointer}
+.content{padding:14px;display:flex;flex-direction:column;gap:12px}
+.quota-box{background:var(--bg-card);border:1px solid var(--border-gold);border-radius:10px;padding:12px}
+.quota-header{display:flex;justify-content:space-between;margin-bottom:8px;font-weight:700;color:var(--text-gold);font-size:13px}
+.progress-bg{width:100%;height:6px;background:#262932;border-radius:4px;overflow:hidden;margin-bottom:8px}
+.progress-fill{height:100%;background:linear-gradient(90deg,#b8860b,#f1c40f);width:6%;transition:width .3s}
+.quota-sub{font-size:12px;color:var(--text-muted)}
+.toolbar-row{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;color:var(--text-muted)}
+.offset-wrap{display:flex;align-items:center;gap:6px;background:#14161b;border:1px solid #2b2e38;padding:4px 8px;border-radius:6px}
+.offset-input{width:64px;background:#0c0d10;border:1px solid var(--border-gold);color:var(--text-gold);border-radius:4px;padding:3px 6px;font-weight:bold;text-align:center}
+.mode-toggle{background:#1f242d;border:1px solid var(--border-gold);color:var(--text-gold);padding:6px 10px;border-radius:6px;font-size:11px;cursor:pointer;font-weight:bold}
+.mode-toggle.active{background:var(--border-gold);color:#000}
+.signal-card{background:var(--bg-card);border:1px solid #2b2e38;border-radius:12px;padding:14px}
+.signal-top{display:flex;align-items:center;gap:14px;margin-bottom:12px}
+.signal-action{font-size:28px;font-weight:900;color:var(--text-green)}
+.signal-action.sell{color:var(--text-red)}
+.signal-meta{font-size:11.5px;color:var(--text-muted);line-height:1.5}
+.badge{background:#252830;color:#fff;padding:2px 6px;border-radius:4px;font-weight:700}
+.confidence-row{display:flex;justify-content:space-between;font-size:12px;color:var(--text-muted);margin-bottom:4px}
+.conf-bar-bg{width:100%;height:5px;background:#262932;border-radius:3px;margin-bottom:14px}
+.conf-bar-fill{height:100%;background:var(--text-green);border-radius:3px;width:0%;transition:width .3s}
+.levels-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.level-box{background:var(--bg-box);border:1px solid var(--border-gold);border-radius:8px;padding:10px}
+.level-label{font-size:11px;color:var(--text-muted);margin-bottom:4px}
+.level-value{font-size:15px;font-weight:700}
+.val-green{color:var(--text-green)}.val-red{color:var(--text-red)}.val-white{color:#fff}
+.summary-box{background:#181a14;border:1px solid var(--border-gold);border-radius:8px;padding:10px 12px;font-size:13px;line-height:1.5;margin-bottom:14px}
+.section-title{font-size:12px;font-weight:700;color:var(--text-muted);margin-bottom:6px}
+.reason-list{list-style:none;font-size:12.5px;line-height:1.6;color:#d1d5db;margin-bottom:12px}
+.reason-list li::before{content:"> ";color:var(--text-gold);font-weight:bold}
+.risk-box{font-size:12.5px;color:#fbbf24;margin-bottom:10px;display:flex;gap:6px}
+.cancel-box{font-size:12px;color:var(--text-muted);padding-top:8px;border-top:1px dashed #2d313d}
+.action-bar{display:grid;grid-template-columns:1.2fr 1fr;gap:8px;margin-top:10px}
+.btn{padding:11px 10px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;border:1px solid var(--border-gold-light)}
+.btn-chart{background:#2b2310;color:var(--text-gold)}
+.btn-speak{background:#16181d;color:#fff}
+.btn-scan{width:100%;margin-top:10px;padding:12px;background:linear-gradient(90deg,#b8860b,#d4af37);color:#000;border:none;border-radius:8px;font-weight:800;font-size:13px;cursor:pointer}
+</style>
 </head>
 <body>
 <div class="app-container">
-    <div class="top-banner">
-        <span>🎄 radarastro.com</span>
-        <select id="symbolSelect" class="symbol-select">
-            <option value="XAUUSD" selected>XAU / USD (VÀNG)</option>
-            <option value="PAXGUSDT">PAXG / USDT</option>
-            <option value="BTCUSDT">BTC / USDT</option>
-            <option value="ETHUSDT">ETH / USDT</option>
-            <option value="SOLUSDT">SOL / USDT</option>
-        </select>
+  <div class="top-banner">
+    <span>🎄 radarastro.com</span>
+    <select id="symbolSelect" class="symbol-select">
+      <option value="XAUUSD" selected>XAU / USD (VÀNG)</option>
+      <option value="PAXGUSDT">PAXG / USDT</option>
+      <option value="BTCUSDT">BTC / USDT</option>
+      <option value="ETHUSDT">ETH / USDT</option>
+      <option value="SOLUSDT">SOL / USDT</option>
+    </select>
+  </div>
+  <div class="content">
+    <div class="quota-box">
+      <div class="quota-header">
+        <span>LƯỢT AI ASTRO HÔM NAY</span>
+        <span id="quotaText">6 / 100</span>
+      </div>
+      <div class="progress-bg"><div class="progress-fill" id="quotaBar"></div></div>
+      <div class="quota-sub" id="quotaRemainText">Còn 94 lượt. Lượt được làm mới lúc 0:00 mỗi ngày.</div>
     </div>
-    <div class="content">
-        <div class="quota-box">
-            <div class="quota-header">
-                <span>LƯỢT AI ASTRO HÔM NAY</span>
-                <span id="quotaText">6 / 100</span>
-            </div>
-            <div class="progress-bg"><div class="progress-fill" id="quotaBar"></div></div>
-            <div class="quota-sub" id="quotaRemainText">Còn 94 lượt. Lượt được làm mới lúc 0:00 mỗi ngày.</div>
-        </div>
-        <div class="control-row">
-            <div class="offset-box">
-                <span>Bù lệch sàn:</span>
-                <input type="number" step="0.1" id="offsetInput" class="offset-input" value="3.5">
-            </div>
-            <button type="button" class="mode-toggle active" id="modeBtn">NỘI BỘ: BẬT</button>
-        </div>
-        <div class="signal-card">
-            <div class="signal-top">
-                <div class="signal-action" id="sigAction">---</div>
-                <div class="signal-meta">
-                    <div>KHUNG M15 <span class="badge">SCALPING</span> · <span id="sourceLabel">BỘ PHÂN TÍCH NỘI BỘ</span></div>
-                    <div>BỘ · <span id="sigTime">--:--:--</span> · GIÁ LÚC PHÂN TÍCH <strong style="color:#fff" id="sigPrice">---</strong></div>
-                </div>
-            </div>
-            <div class="confidence-row">
-                <span>ĐỘ TIN CẬY</span>
-                <strong id="confText" style="color:#fff">--%</strong>
-            </div>
-            <div class="conf-bar-bg"><div class="conf-bar-fill" id="confBar"></div></div>
-            <div class="levels-grid">
-                <div class="level-box"><div class="level-label">VÙNG VÀO (ENTRY)</div><div class="level-value val-green" id="valEntry">---</div></div>
-                <div class="level-box"><div class="level-label">CẮT LỖ (SL)</div><div class="level-value val-red" id="valSL">---</div></div>
-                <div class="level-box"><div class="level-label">CHỐT LỜI 1</div><div class="level-value val-green" id="valTP1">---</div></div>
-                <div class="level-box"><div class="level-label">CHỐT LỜI 2</div><div class="level-value val-green" id="valTP2">---</div></div>
-                <div class="level-box"><div class="level-label">CHỐT LỜI 3</div><div class="level-value val-green" id="valTP3">---</div></div>
-                <div class="level-box"><div class="level-label">R:R (TP2)</div><div class="level-value val-white" id="valRR">---</div></div>
-            </div>
-            <div class="summary-box" id="summaryText">Đang tải dữ liệu thị trường...</div>
-            <div class="section-title">LÝ DO KỸ THUẬT</div>
-            <ul class="reason-list" id="reasonList"></ul>
-            <div class="section-title">RỦI RO</div>
-            <div class="risk-box"><span>!</span><span>Scalping cần theo dõi sát, chênh lệch giá và phí ảnh hưởng lớn tới lợi nhuận.</span></div>
-            <div class="cancel-box" id="cancelText"><strong>ĐIỀU KIỆN HỦY:</strong> ---</div>
-            <div class="action-bar">
-                <button type="button" class="btn btn-chart" id="chartBtn">· ĐANG VẼ TRÊN BIỂU ĐỒ</button>
-                <button type="button" class="btn btn-speak" id="speakBtn">ĐỌC KẾT QUẢ</button>
-            </div>
-            <button type="button" class="btn-scan" id="scanBtn">⚡ QUÉT DỮ LIỆU THỊ TRƯỜNG THẬT</button>
-        </div>
+    <div class="toolbar-row">
+      <div class="offset-wrap">
+        <span>Bù lệch sàn:</span>
+        <input type="number" step="0.1" id="offsetInput" class="offset-input" value="0">
+      </div>
+      <button type="button" class="mode-toggle active" id="modeBtn">NỘI BỘ: BẬT</button>
     </div>
+    <div class="signal-card">
+      <div class="signal-top">
+        <div class="signal-action" id="sigAction">---</div>
+        <div class="signal-meta">
+          <div>KHUNG M15 <span class="badge">SCALPING</span> · <span id="sourceLabel">BỘ PHÂN TÍCH NỘI BỘ</span></div>
+          <div>BỘ · <span id="sigTime">--:--:--</span> · GIÁ LÚC PHÂN TÍCH <strong style="color:#fff" id="sigPrice">---</strong></div>
+        </div>
+      </div>
+      <div class="confidence-row">
+        <span>ĐỘ TIN CẬY</span>
+        <strong id="confText" style="color:#fff">--%</strong>
+      </div>
+      <div class="conf-bar-bg"><div class="conf-bar-fill" id="confBar"></div></div>
+      <div class="levels-grid">
+        <div class="level-box"><div class="level-label">VÙNG VÀO (ENTRY)</div><div class="level-value val-green" id="valEntry">---</div></div>
+        <div class="level-box"><div class="level-label">CẮT LỖ (SL)</div><div class="level-value val-red" id="valSL">---</div></div>
+        <div class="level-box"><div class="level-label">CHỐT LỜI 1</div><div class="level-value val-green" id="valTP1">---</div></div>
+        <div class="level-box"><div class="level-label">CHỐT LỜI 2</div><div class="level-value val-green" id="valTP2">---</div></div>
+        <div class="level-box"><div class="level-label">CHỐT LỜI 3</div><div class="level-value val-green" id="valTP3">---</div></div>
+        <div class="level-box"><div class="level-label">R:R (TP2)</div><div class="level-value val-white" id="valRR">---</div></div>
+      </div>
+      <div class="summary-box" id="summaryText">Đang tải dữ liệu thị trường...</div>
+      <div class="section-title">LÝ DO KỸ THUẬT</div>
+      <ul class="reason-list" id="reasonList"></ul>
+      <div class="section-title">RỦI RO</div>
+      <div class="risk-box"><span>!</span><span>Scalping cần theo dõi sát, chênh lệch giá và phí ảnh hưởng lớn tới lợi nhuận.</span></div>
+      <div class="cancel-box" id="cancelText"><strong>ĐIỀU KIỆN HỦY:</strong> ---</div>
+      <div class="action-bar">
+        <button type="button" class="btn btn-chart" id="chartBtn">· ĐANG VẼ TRÊN BIỂU ĐỒ</button>
+        <button type="button" class="btn btn-speak" id="speakBtn">ĐỌC KẾT QUẢ</button>
+      </div>
+      <button type="button" class="btn-scan" id="scanBtn">⚡ QUÉT DỮ LIỆU THỊ TRƯỜNG THẬT</button>
+    </div>
+  </div>
 </div>
 <script>
-    var isInternalMode = true;
-    var isDrawingChart = true;
-    var offsetInput = document.getElementById('offsetInput');
+var isInternalMode = true;
+var isDrawingChart = true;
+var offsetInput = document.getElementById('offsetInput');
 
-    if (localStorage.getItem('radar_offset') !== null) {
-        offsetInput.value = localStorage.getItem('radar_offset');
+if (localStorage.getItem('radar_offset')) {
+  offsetInput.value = localStorage.getItem('radar_offset');
+}
+
+function shiftVal(val, offset, dec) {
+  return (parseFloat(val) + offset).toFixed(dec);
+}
+
+async function runScan() {
+  var scanBtn = document.getElementById('scanBtn');
+  var symbol = document.getElementById('symbolSelect').value;
+  var offset = parseFloat(offsetInput.value) || 0;
+  localStorage.setItem('radar_offset', offset);
+  scanBtn.innerText = '⏳ ĐANG PHÂN TÍCH...';
+
+  try {
+    var res = await fetch('/api/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ symbol: symbol, isInternal: isInternalMode })
+    });
+    var d = await res.json();
+    if (!res.ok) {
+      alert(d.error || 'Lỗi Server');
+      return;
     }
 
-    function addOff(val, off, dec) {
-        return (parseFloat(val) + off).toFixed(dec);
-    }
+    var dec = parseFloat(d.price) > 100 ? 2 : 4;
+    var remain = d.quota.max - d.quota.used;
+    document.getElementById('quotaText').innerText = d.quota.used + ' / ' + d.quota.max;
+    document.getElementById('quotaBar').style.width = ((d.quota.used / d.quota.max) * 100) + '%';
+    document.getElementById('quotaRemainText').innerText = 'Còn ' + remain + ' lượt. Lượt được làm mới lúc 0:00 mỗi ngày.';
 
-    async function runScan() {
-        var scanBtn = document.getElementById('scanBtn');
-        var symbol = document.getElementById('symbolSelect').value;
-        var off = parseFloat(offsetInput.value) || 0;
+    var isBuy = d.action === 'MUA';
+    var actEl = document.getElementById('sigAction');
+    actEl.innerText = d.action;
+    actEl.className = isBuy ? 'signal-action' : 'signal-action sell';
+
+    document.getElementById('sourceLabel').innerText = d.source;
+    document.getElementById('sigTime').innerText = d.time;
+    document.getElementById('sigPrice').innerText = shiftVal(d.price, offset, dec);
+    document.getElementById('confText').innerText = d.confidence + '%';
+    document.getElementById('confBar').style.width = d.confidence + '%';
