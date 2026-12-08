@@ -30,26 +30,41 @@ async function fetchCandles(symbol, unit, limit) {
         yUrl.searchParams.set('interval', interval);
         yUrl.searchParams.set('range', range);
 
-        const res = await axios.get(yUrl.toString(), {
-            timeout: 8000,
-            headers: { 'User-Agent': 'Mozilla/5.0' }
-        });
-        const result = res.data.chart.result[0];
-        const quote = result.indicators.quote[0];
-        const livePrice = result.meta.regularMarketPrice;
-        const candles = [];
+        // Lấy song song nến lịch sử + Giá Vàng giao ngay (XAU/USD Spot) thực tế
+        const spotUrl = new URL('https://' + ['forex-data-feed', 'swissquote', 'com'].join('.'));
+        spotUrl.pathname = ['public-quotes', 'bboquotes', 'instrument', 'XAU', 'USD'].join('/');
 
+        const [resChart, resSpot] = await Promise.all([
+            axios.get(yUrl.toString(), { timeout: 8000, headers: { 'User-Agent': 'Mozilla/5.0' } }),
+            axios.get(spotUrl.toString(), { timeout: 8000 }).catch(() => null)
+        ]);
+
+        const result = resChart.data.chart.result[0];
+        const quote = result.indicators.quote[0];
+        let futuresPrice = result.meta.regularMarketPrice;
+
+        // Lấy giá Bid/Ask trung bình thực tế của XAU/USD giao ngay
+        let spotPrice = null;
+        if (resSpot && resSpot.data && resSpot.data[0] && resSpot.data[0].spreadProfilePrices) {
+            const p = resSpot.data[0].spreadProfilePrices[0];
+            spotPrice = (p.bid + p.ask) / 2;
+        }
+
+        // Độ chênh lệch giữa giá Futures và giá Spot thực tế
+        const offset = (spotPrice && futuresPrice) ? (spotPrice - futuresPrice) : 0;
+
+        const candles = [];
         for (let i = 0; i < quote.close.length; i++) {
             if (quote.close[i] !== null && quote.high[i] !== null && quote.low[i] !== null) {
                 candles.push({
-                    high: quote.high[i],
-                    low: quote.low[i],
-                    close: quote.close[i]
+                    high: quote.high[i] + offset,
+                    low: quote.low[i] + offset,
+                    close: quote.close[i] + offset
                 });
             }
         }
-        if (candles.length > 0 && livePrice) {
-            candles[candles.length - 1].close = livePrice;
+        if (candles.length > 0 && spotPrice) {
+            candles[candles.length - 1].close = spotPrice;
         }
         return candles.slice(-limit);
     }
@@ -70,6 +85,7 @@ async function fetchCandles(symbol, unit, limit) {
         close: parseFloat(c[2])
     }));
 }
+
 
 
 function calculateEMA(prices, period) {
