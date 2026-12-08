@@ -4,7 +4,7 @@ const cors = require('cors');
 const path = require('path');
 
 const app = express();
-const PORT = process.env.PORT = 3000;
+const PORT = process.env.PORT || 3000;
 
 app.use(cors());
 app.use(express.json());
@@ -20,14 +20,15 @@ function checkAndResetQuota() {
     }
 }
 
-async function fetchCandles(symbol, bar, limit) {
-    let okxSymbol = symbol.replace('USDT', '-USDT');
-    if (symbol === 'XAUUSD') {
-        okxSymbol = 'XAU-USDT-SWAP';
-    }
-    const url = 'https://okx.com/api/v5/market/candles?instId=' + okxSymbol + '&bar=' + bar + '&limit=' + limit;
+// Nguồn dữ liệu CryptoCompare Public API (Không bị chặn bởi Vercel/Cloud/Việt Nam)
+async function fetchCandles(symbol, unit, limit) {
+    let fsym = symbol.replace('USDT', '');
+    if (symbol === 'XAUUSD') fsym = 'PAXG';
+    const endpoint = unit === 'minute' ? 'histominute' : 'histohour';
+    const aggregate = unit === 'minute' ? 15 : 1;
+    const url = 'https://cryptocompare.com' + endpoint + '?fsym=' + fsym + '&tsym=USD&limit=' + limit + '&aggregate=' + aggregate;
     const res = await axios.get(url, { timeout: 8000 });
-    return res.data.data.reverse();
+    return res.data.Data.Data;
 }
 
 function calculateEMA(prices, period) {
@@ -53,16 +54,19 @@ function calculateATR(candles, period) {
     period = period || 14;
     let trSum = 0;
     for (let i = candles.length - period; i < candles.length; i++) {
-        const high = parseFloat(candles[i][2]);
-        const low = parseFloat(candles[i][3]);
-        const prevClose = parseFloat(candles[i - 1][4]);
+        const high = candles[i].high;
+        const low = candles[i].low;
+        const prevClose = candles[i - 1].close;
         trSum += Math.max(high - low, Math.abs(high - prevClose), Math.abs(low - prevClose));
     }
     return trSum / period;
 }
 
+app.get('/', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'index.html'));
+});
+
 app.post('/api/analyze', async (req, res) => {
-    console.log('[' + new Date().toLocaleTimeString() + '] Dang phan tich:', req.body);
     checkAndResetQuota();
     const symbol = req.body.symbol || 'XAUUSD';
     const isInternal = req.body.isInternal !== undefined ? req.body.isInternal : true;
@@ -76,14 +80,14 @@ app.post('/api/analyze', async (req, res) => {
 
     try {
         const results = await Promise.all([
-            fetchCandles(symbol, '15m', 100),
-            fetchCandles(symbol, '1H', 50)
+            fetchCandles(symbol, 'minute', 100),
+            fetchCandles(symbol, 'hour', 50)
         ]);
         const m15Candles = results[0];
         const h1Candles = results[1];
 
-        const m15Closes = m15Candles.map(c => parseFloat(c[4]));
-        const h1Closes = h1Candles.map(c => parseFloat(c[4]));
+        const m15Closes = m15Candles.map(c => c.close);
+        const h1Closes = h1Candles.map(c => c.close);
 
         const currentPrice = m15Closes[m15Closes.length - 1];
         const ema20 = calculateEMA(m15Closes.slice(-50), 20);
@@ -147,11 +151,14 @@ app.post('/api/analyze', async (req, res) => {
         });
 
     } catch (error) {
-        console.error('Loi API:', error.message);
         res.status(500).json({ error: 'Loi ket noi API: ' + error.message });
     }
 });
 
-app.listen(PORT, () => {
-    console.log('=== SERVER SAN SANG TAI: http://localhost:' + PORT + ' ===');
-});
+if (require.main === module) {
+    app.listen(PORT, () => {
+        console.log('Server running on port ' + PORT);
+    });
+}
+
+module.exports = app;
