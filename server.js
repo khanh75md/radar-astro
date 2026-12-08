@@ -22,21 +22,23 @@ function checkAndResetQuota() {
 
 // Nguồn dữ liệu CryptoCompare Public API (Không bị chặn bởi Vercel/Cloud/Việt Nam)
 async function fetchCandles(symbol, unit, limit) {
-    let fsym = symbol.replace('USDT', '');
-    if (symbol === 'XAUUSD') fsym = 'PAXG';
-    const endpoint = unit === 'minute' ? 'histominute' : 'histohour';
-    const aggregate = unit === 'minute' ? 15 : 1;
-
-    const apiUrl = new URL('https://' + 'min-api' + '.cryptocompare.com');
-
-    apiUrl.pathname = ['data', 'v2', endpoint].join('/');
-    apiUrl.searchParams.set('fsym', fsym);
-    apiUrl.searchParams.set('tsym', 'USD');
-    apiUrl.searchParams.set('limit', limit);
-    apiUrl.searchParams.set('aggregate', aggregate);
+    let kucoinSymbol = symbol.replace('USDT', '-USDT');
+    if (symbol === 'XAUUSD' || symbol === 'PAXGUSDT') {
+        kucoinSymbol = 'PAXG-USDT';
+    }
+    const type = unit === 'minute' ? '15min' : '1hour';
+    const apiUrl = new URL('https://' + 'https://kucoin.com');
+    apiUrl.pathname = ['api', 'v1', 'market', 'candles'].join('/');
+    apiUrl.searchParams.set('type', type);
+    apiUrl.searchParams.set('symbol', kucoinSymbol);
 
     const res = await axios.get(apiUrl.toString(), { timeout: 8000 });
-    return res.data.Data.Data;
+    const raw = res.data.data.slice(0, limit).reverse();
+    return raw.map(c => ({
+        high: parseFloat(c[3]),
+        low: parseFloat(c[4]),
+        close: parseFloat(c[2])
+    }));
 }
 
 function calculateEMA(prices, period) {
