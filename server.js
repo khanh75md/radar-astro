@@ -30,9 +30,10 @@ async function fetchCandles(symbol, unit, limit) {
         yUrl.searchParams.set('interval', interval);
         yUrl.searchParams.set('range', range);
 
-        // Lấy song song nến lịch sử + Giá Vàng giao ngay (XAU/USD Spot) thực tế
-        const spotUrl = new URL('https://' + ['forex-data-feed', 'swissquote', 'com'].join('.'));
-        spotUrl.pathname = ['public-quotes', 'bboquotes', 'instrument', 'XAU', 'USD'].join('/');
+                // Lấy giá Vàng giao ngay (XAU/USD Spot) trực tiếp, chống lưu cache
+        const spotUrl = new URL('https://' + ['api', 'gold-api', 'com'].join('.'));
+        spotUrl.pathname = ['price', 'XAU'].join('/');
+        spotUrl.searchParams.set('_t', Date.now());
 
         const [resChart, resSpot] = await Promise.all([
             axios.get(yUrl.toString(), { timeout: 8000, headers: { 'User-Agent': 'Mozilla/5.0' } }),
@@ -43,14 +44,12 @@ async function fetchCandles(symbol, unit, limit) {
         const quote = result.indicators.quote[0];
         let futuresPrice = result.meta.regularMarketPrice;
 
-        // Lấy giá Bid/Ask trung bình thực tế của XAU/USD giao ngay
+        // Lấy giá khớp lệnh thực tế của XAU/USD
         let spotPrice = null;
-        if (resSpot && resSpot.data && resSpot.data[0] && resSpot.data[0].spreadProfilePrices) {
-            const p = resSpot.data[0].spreadProfilePrices[0];
-            spotPrice = (p.bid + p.ask) / 2;
+        if (resSpot && resSpot.data && resSpot.data.price) {
+            spotPrice = parseFloat(resSpot.data.price);
         }
 
-        // Độ chênh lệch giữa giá Futures và giá Spot thực tế
         const offset = (spotPrice && futuresPrice) ? (spotPrice - futuresPrice) : 0;
 
         const candles = [];
