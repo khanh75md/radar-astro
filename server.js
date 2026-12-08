@@ -22,12 +22,42 @@ function checkAndResetQuota() {
 
 // Nguồn dữ liệu CryptoCompare Public API (Không bị chặn bởi Vercel/Cloud/Việt Nam)
 async function fetchCandles(symbol, unit, limit) {
-    let kucoinSymbol = symbol.replace('USDT', '-USDT');
-    if (symbol === 'XAUUSD' || symbol === 'PAXGUSDT') {
-        kucoinSymbol = 'PAXG-USDT';
+    if (symbol === 'XAUUSD') {
+        const interval = unit === 'minute' ? '15m' : '1h';
+        const range = unit === 'minute' ? '5d' : '1mo';
+        const yUrl = new URL('https://' + ['query1', 'finance', 'yahoo', 'com'].join('.'));
+        yUrl.pathname = ['v8', 'finance', 'chart', 'XAUUSD=X'].join('/');
+        yUrl.searchParams.set('interval', interval);
+        yUrl.searchParams.set('range', range);
+
+        const res = await axios.get(yUrl.toString(), {
+            timeout: 8000,
+            headers: { 'User-Agent': 'Mozilla/5.0' }
+        });
+        const result = res.data.chart.result[0];
+        const quote = result.indicators.quote[0];
+        const livePrice = result.meta.regularMarketPrice;
+        const candles = [];
+
+        for (let i = 0; i < quote.close.length; i++) {
+            if (quote.close[i] !== null && quote.high[i] !== null && quote.low[i] !== null) {
+                candles.push({
+                    high: quote.high[i],
+                    low: quote.low[i],
+                    close: quote.close[i]
+                });
+            }
+        }
+        if (candles.length > 0 && livePrice) {
+            candles[candles.length - 1].close = livePrice;
+        }
+        return candles.slice(-limit);
     }
+
+    let kucoinSymbol = symbol.replace('USDT', '-USDT');
+    if (symbol === 'PAXGUSDT') kucoinSymbol = 'PAXG-USDT';
     const type = unit === 'minute' ? '15min' : '1hour';
-        const apiUrl = new URL('https://' + ['api', 'kucoin', 'com'].join('.'));
+    const apiUrl = new URL('https://' + ['api', 'kucoin', 'com'].join('.'));
     apiUrl.pathname = ['api', 'v1', 'market', 'candles'].join('/');
     apiUrl.searchParams.set('type', type);
     apiUrl.searchParams.set('symbol', kucoinSymbol);
@@ -40,6 +70,7 @@ async function fetchCandles(symbol, unit, limit) {
         close: parseFloat(c[2])
     }));
 }
+
 
 function calculateEMA(prices, period) {
     const k = 2 / (period + 1);
