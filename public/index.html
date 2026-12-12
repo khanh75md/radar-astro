@@ -148,8 +148,8 @@ function scan() {
     document.getElementById('t3').innerText = t3;
     document.getElementById('rr').innerText = d.levels.rr;
 
-    document.getElementById('sum').innerText = 'Kiểu SCALPING (' + sym + '): ưu tiên ' + d.action + ' khung M15. Vào vùng ' + e1 + '–' + e2 + ', SL ' + sl + ', TP1 ' + t1 + ', TP2 ' + t2 + '.';
-    document.getElementById('cn').innerHTML = '<b>ĐIỀU KIỆN HỦY:</b> Nến M15 đóng ' + (buy ? 'dưới ' : 'trên ') + sl + ' thì thoát lệnh.';
+    document.getElementById('sum').innerText = 'Kiểu SCALPING (' + sym + '): ưu tiên ' + d.action + ' khung M5. Vào vùng ' + e1 + '–' + e2 + ', SL ' + sl + ', TP1 ' + t1 + ', TP2 ' + t2 + '.';
+    document.getElementById('cn').innerHTML = '<b>ĐIỀU KIỆN HỦY:</b> Nến M5 đóng ' + (buy ? 'dưới ' : 'trên ') + sl + ' thì thoát lệnh.';
     document.getElementById('rs').innerHTML = d.reasons.map(function(x) { return '<li>' + x + '</li>'; }).join('');
     btn.innerText = '⚡ QUÉT DỮ LIỆU THỊ TRƯỜNG THẬT';
   })
