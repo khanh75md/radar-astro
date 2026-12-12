@@ -22,7 +22,7 @@ function getSessionVN() {
     const t = d.getHours() + d.getMinutes() / 60;
     if (t >= 4 && t < 6.5) return 'GIAO PHIÊN (04:00-06:30): Spread XM giãn rộng, hạn chế vào lệnh.';
     if (t >= 6.5 && t < 14) return 'PHIÊN Á (06:30-14:00): Biên độ hẹp, ưu tiên chốt nhanh TP1.';
-    if (t >= 14 && t < 19.5) return 'PHIÊN ÂU (14:00-19:30): Thanh khoản tốt, lý tưởng cho Scalping M15.';
+    if (t >= 14 && t < 19.5) return 'PHIÊN ÂU (14:00-19:30): Thanh khoản tốt, lý tưởng cho Scalping M5.';
     if (t >= 19.5 && t <= 23.5) return 'PHIÊN MỸ (19:30-23:30): Sóng cực mạnh, dễ quét râu nến, giữ chặt SL.';
     return 'CUỐI PHIÊN MỸ (23:30-04:00): Thanh khoản giảm, ưu tiên chốt lời.';
 }
@@ -142,7 +142,7 @@ app.post('/api/analyze', async function(req, res) {
     }
     try {
         const all = await Promise.all([
-            fetchCandles(symbol, 'M5', 50), fetchCandles(symbol, 'M15', 80),
+            fetchCandles(symbol, 'M5', 80), fetchCandles(symbol, 'M15', 60),
             fetchCandles(symbol, 'H1', 50), fetchCandles(symbol, 'H4', 40)
         ]);
         const c5 = all[0].map(function(x) { return x.close; });
@@ -150,39 +150,44 @@ app.post('/api/analyze', async function(req, res) {
         const c1h = all[2].map(function(x) { return x.close; });
         const c4h = all[3].map(function(x) { return x.close; });
 
-        const pr = c15[c15.length - 1];
-        const up5 = c5[c5.length - 1] > ema(c5, 20);
+        const pr = c5[c5.length - 1];
+        // Lấy khung M5 làm tín hiệu chính (EMA20 vs EMA50 trên M5)
+        const up5 = ema(c5.slice(-50), 20) > ema(c5, 50);
         const up15 = ema(c15.slice(-50), 20) > ema(c15, 50);
         const up1h = c1h[c1h.length - 1] > ema(c1h, 20);
         const up4h = c4h[c4h.length - 1] > ema(c4h, 20);
-        const rVal = rsi(c15, 14), adxVal = adx(all[1], 14);
-        const a5 = atr(all[0], 14) || pr * 0.001, a15 = atr(all[1], 14) || pr * 0.002;
 
-        const isBuy = up15 && rVal < 72;
-        let conf = 58 + (up15 === up1h ? 10 : 0) + (up15 === up5 ? 8 : 0) + (up15 === up4h ? 8 : 0) + (adxVal >= 22 ? 6 : (adxVal < 18 ? -10 : 0));
+        const rVal5 = rsi(c5, 14);
+        const adxVal5 = adx(all[0], 14);
+        const a5 = atr(all[0], 14) || pr * 0.001;
+        const a15 = atr(all[1], 14) || pr * 0.002;
+
+        // Ưu tiên quyết định MUA / BÁN theo khung M5
+        const isBuy = up5 && rVal5 < 74;
+        let conf = 60 + (up5 === up15 ? 10 : 0) + (up5 === up1h ? 8 : 0) + (up5 === up4h ? 6 : 0) + (adxVal5 >= 22 ? 6 : (adxVal5 < 18 ? -10 : 0));
         conf = Math.max(50, Math.min(conf, 94));
 
         const dec = pr > 100 ? 2 : 4;
-        const e1 = +(isBuy ? pr - a5 * 0.4 : pr - a5 * 0.15).toFixed(dec);
-        const e2 = +(isBuy ? pr + a5 * 0.15 : pr + a5 * 0.4).toFixed(dec);
-        const sl = +(isBuy ? e1 - a15 * 1.4 : e2 + a15 * 1.4).toFixed(dec);
-        const t1 = +(isBuy ? e2 + a15 * 1.4 : e1 - a15 * 1.4).toFixed(dec);
-        const t2 = +(isBuy ? e2 + a15 * 2.3 : e1 - a15 * 2.3).toFixed(dec);
-        const t3 = +(isBuy ? e2 + a15 * 3.4 : e1 - a15 * 3.4).toFixed(dec);
+        const e1 = +(isBuy ? pr - a5 * 0.45 : pr - a5 * 0.15).toFixed(dec);
+        const e2 = +(isBuy ? pr + a5 * 0.15 : pr + a5 * 0.45).toFixed(dec);
+        const sl = +(isBuy ? e1 - a5 * 2.2 : e2 + a5 * 2.2).toFixed(dec);
+        const t1 = +(isBuy ? e2 + a5 * 2.2 : e1 - a5 * 2.2).toFixed(dec);
+        const t2 = +(isBuy ? e2 + a5 * 3.5 : e1 - a5 * 3.5).toFixed(dec);
+        const t3 = +(isBuy ? e2 + a15 * 2.5 : e1 - a15 * 2.5).toFixed(dec);
         const rr = (Math.abs(t2 - (e1 + e2) / 2) / Math.abs((e1 + e2) / 2 - sl)).toFixed(1);
 
         const okH4 = (isBuy && up4h) || (!isBuy && !up4h);
         res.json({
             symbol: symbol, action: isBuy ? 'MUA' : 'BAN',
-            source: isInternal ? 'BỘ LỌC M5-M15-H1' : 'AI ASTRO CLOUD',
+            source: isInternal ? 'ƯU TIÊN KHUNG M5' : 'AI ASTRO M5',
             time: new Date().toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }),
             price: pr, decimals: dec, confidence: conf,
             levels: { entryLow: e1, entryHigh: e2, sl: sl, tp1: t1, tp2: t2, tp3: t3, rr: '1 : ' + rr },
             reasons: [
                 getSessionVN(),
-                adxVal < 20 ? 'Cảnh báo ADX ' + adxVal + ': Sideway yếu, dễ quét 2 đầu (giảm volume).' : 'Sức mạnh xu hướng ADX ' + adxVal + ': Sóng rõ nét, đủ lực vào lệnh.',
-                'Đồng thuận: M5 ' + (up5 ? 'TĂNG' : 'GIẢM') + ' | M15 ' + (up15 ? 'TĂNG' : 'GIẢM') + ' (RSI ' + rVal + ') | H1 ' + (up1h ? 'TĂNG' : 'GIẢM') + '.',
-                okH4 ? 'La bàn H4: THUẬN SÓNG LỚN (Có thể gồng tới TP2 - TP3).' : 'La bàn H4: NGƯỢC SÓNG H4 (Ăn hồi ngắn, chốt sớm TP1 & dời SL hòa vốn).'
+                adxVal5 < 20 ? 'Cảnh báo ADX M5 (' + adxVal5 + '): Sideway yếu, dễ quét 2 đầu.' : 'Lực sóng M5 ADX ' + adxVal5 + ': Xu hướng rõ nét, đủ điều kiện vào lệnh.',
+                'Khung chính M5 ' + (up5 ? 'TĂNG' : 'GIẢM') + ' (RSI ' + rVal5 + ') | M15 ' + (up15 ? 'TĂNG' : 'GIẢM') + ' | H1 ' + (up1h ? 'TĂNG' : 'GIẢM') + '.',
+                okH4 ? 'La bàn H4: THUẬN SÓNG LỚN (Có thể gồng tới TP2 - TP3).' : 'La bàn H4: NGƯỢC SÓNG H4 (Ăn hồi ngắn M5, chốt sớm TP1 & dời SL hòa vốn).'
             ],
             quota: quotaState
         });
