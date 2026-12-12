@@ -20,10 +20,35 @@ function checkAndResetQuota() {
     }
 }
 
-async function fetchCandles(symbol, unit, limit) {
+// Xác định phiên giao dịch hiện tại theo giờ Việt Nam (GMT+7)
+function getTradingSessionVN() {
+    const nowVN = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Ho_Chi_Minh' }));
+    const hour = nowVN.getHours();
+    const minute = nowVN.getMinutes();
+    const timeVal = hour + minute / 60;
+
+    if (timeVal >= 4 && timeVal < 6.5) {
+        return { name: 'GIAO PHIÊN (04:00 - 06:30)', note: 'Cảnh báo: Spread sàn XM giãn rộng, hạn chế vào lệnh mới.' };
+    } else if (timeVal >= 6.5 && timeVal < 14) {
+        return { name: 'PHIÊN Á (06:30 - 14:00)', note: 'Biên độ hẹp, ưu tiên đánh hồi hỗ trợ/kháng cự, chốt nhanh TP1.' };
+    } else if (timeVal >= 14 && timeVal < 19.5) {
+        return { name: 'PHIÊN ÂU (14:00 - 19:30)', note: 'Thanh khoản tốt, xu hướng mượt, lý tưởng cho Scalping M15.' };
+    } else if (timeVal >= 19.5 && timeVal <= 23.5) {
+        return { name: 'PHIÊN MỸ (19:30 - 23:30)', note: 'Sóng cực mạnh, dễ quét râu nến, tuyệt đối tuân thủ SL.' };
+    } else {
+        return { name: 'CUỐI PHIÊN MỸ (23:30 - 04:00)', note: 'Thanh khoản giảm dần, ưu tiên chốt lời các lệnh đang chạy.' };
+    }
+}
+
+// Lấy dữ liệu đa khung thời gian (M5, M15, H1, H4)
+async function fetchCandles(symbol, timeframe, limit) {
     if (symbol === 'XAUUSD') {
-        const interval = unit === 'minute' ? '15m' : '1h';
-        const range = unit === 'minute' ? '5d' : '1mo';
+        let interval = '15m';
+        let range = '5d';
+        if (timeframe === 'M5') { interval = '5m'; range = '2d'; }
+        else if (timeframe === 'M15') { interval = '15m'; range = '5d'; }
+        else if (timeframe === 'H1') { interval = '1h'; range = '1mo'; }
+        else if (timeframe === 'H4') { interval = '1h'; range = '2mo'; }
 
         const yUrl = new URL('https://' + ['query1', 'finance', 'yahoo', 'com'].join('.'));
         yUrl.pathname = ['v8', 'finance', 'chart', 'GC=F'].join('/');
@@ -64,7 +89,7 @@ async function fetchCandles(symbol, unit, limit) {
         }
 
         const offset = (xmBidPrice && futuresPrice) ? (xmBidPrice - futuresPrice) : 0;
-        const candles = [];
+        let candles = [];
         for (let i = 0; i < quote.close.length; i++) {
             if (quote.close[i] !== null && quote.high[i] !== null && quote.low[i] !== null) {
                 candles.push({
@@ -74,6 +99,23 @@ async function fetchCandles(symbol, unit, limit) {
                 });
             }
         }
+
+        // Gộp 4 nến H1 thành 1 nến H4
+        if (timeframe === 'H4') {
+            const h4Candles = [];
+            for (let j = 0; j < candles.length; j += 4) {
+                const chunk = candles.slice(j, j + 4);
+                if (chunk.length > 0) {
+                    h4Candles.push({
+                        high: Math.max.apply(null, chunk.map(function(c) { return c.high; })),
+                        low: Math.min.apply(null, chunk.map(function(c) { return c.low; })),
+                        close: chunk[chunk.length - 1].close
+                    });
+                }
+            }
+            candles = h4Candles;
+        }
+
         if (candles.length > 0 && xmBidPrice) {
             candles[candles.length - 1].close = xmBidPrice;
         }
@@ -82,7 +124,10 @@ async function fetchCandles(symbol, unit, limit) {
 
     let kucoinSymbol = symbol.replace('USDT', '-USDT');
     if (symbol === 'PAXGUSDT') kucoinSymbol = 'PAXG-USDT';
-    const type = unit === 'minute' ? '15min' : '1hour';
+    let type = '15min';
+    if (timeframe === 'M5') type = '5min';
+    else if (timeframe === 'H1') type = '1hour';
+    else if (timeframe === 'H4') type = '4hour';
 
     const apiUrl = new URL('https://' + ['api', 'kucoin', 'com'].join('.'));
     apiUrl.pathname = ['api', 'v1', 'market', 'candles'].join('/');
@@ -131,6 +176,32 @@ function calculateATR(candles, period) {
     return trSum / period;
 }
 
+// Tính chỉ báo ADX (14) đo sức mạnh xu hướng chống Sideway
+function calculateADX(candles, period) {
+    period = period || 14;
+    if (candles.length < period * 2) return 25;
+    let plusDMSum = 0, minusDMSum = 0, trSum = 0;
+    for (let i = candles.length - period; i < candles.length; i++) {
+        const upMove = candles[i].high - candles[i - 1].high;
+        const downMove = candles[i - 1].low - candles[i].low;
+        const plusDM = (upMove > downMove && upMove > 0) ? upMove : 0;
+        const minusDM = (downMove > upMove && downMove > 0) ? downMove : 0;
+        const tr = Math.max(
+            candles[i].high - candles[i].low,
+            Math.abs(candles[i].high - candles[i - 1].close),
+            Math.abs(candles[i].low - candles[i - 1].close)
+        );
+        plusDMSum += plusDM;
+        minusDMSum += minusDM;
+        trSum += tr;
+    }
+    if (trSum === 0) return 20;
+    const plusDI = (plusDMSum / trSum) * 100;
+    const minusDI = (minusDMSum / trSum) * 100;
+    const dx = (Math.abs(plusDI - minusDI) / (plusDI + minusDI || 1)) * 100;
+    return Math.round(dx);
+}
+
 app.get('/', function(req, res) {
     res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
@@ -142,97 +213,40 @@ app.post('/api/analyze', async function(req, res) {
 
     if (!isInternal) {
         if (quotaState.used >= quotaState.max) {
-            return res.status(429).json({ error: 'Da het luot AI Astro hom nay!' });
+            return res.status(429).json({ error: 'Đã hết lượt AI Astro hôm nay!' });
         }
         quotaState.used++;
     }
 
     try {
+        // Quét đồng thời 4 khung thời gian: M5, M15, H1 và la bàn H4
         const results = await Promise.all([
-            fetchCandles(symbol, 'minute', 100),
-            fetchCandles(symbol, 'hour', 50)
+            fetchCandles(symbol, 'M5', 50),
+            fetchCandles(symbol, 'M15', 80),
+            fetchCandles(symbol, 'H1', 50),
+            fetchCandles(symbol, 'H4', 40)
         ]);
-        const m15Candles = results[0];
-        const h1Candles = results[1];
 
+        const m5Candles = results[0];
+        const m15Candles = results[1];
+        const h1Candles = results[2];
+        const h4Candles = results[3];
+
+        const m5Closes = m5Candles.map(function(c) { return c.close; });
         const m15Closes = m15Candles.map(function(c) { return c.close; });
         const h1Closes = h1Candles.map(function(c) { return c.close; });
+        const h4Closes = h4Candles.map(function(c) { return c.close; });
 
         const currentPrice = m15Closes[m15Closes.length - 1];
+
+        // Chỉ báo từng khung
+        const m5Ema20 = calculateEMA(m5Closes, 20);
+        const isM5Bullish = m5Closes[m5Closes.length - 1] > m5Ema20;
+
         const ema20 = calculateEMA(m15Closes.slice(-50), 20);
         const ema50 = calculateEMA(m15Closes, 50);
         const rsi = calculateRSI(m15Closes, 14);
-        const atr = calculateATR(m15Candles, 14);
+        const atrM15 = calculateATR(m15Candles, 14);
+        const atrM5 = calculateATR(m5Candles, 14);
+        const adx = calculateADX(m15Candles, 14);
 
-        const h1Ema20 = calculateEMA(h1Closes, 20);
-        const isH1Bullish = h1Closes[h1Closes.length - 1] > h1Ema20;
-        const isM15Bullish = ema20 > ema50;
-        const isBuy = isM15Bullish && rsi < 72;
-        const action = isBuy ? 'MUA' : 'BAN';
-
-        let confidence = 64 + (isM15Bullish === isH1Bullish ? 12 : 0) + (Math.abs(rsi - 50) > 8 ? 5 : 0);
-        confidence = Math.min(confidence, 92);
-
-        const decimals = currentPrice > 100 ? 2 : 4;
-        const step = atr > 0 ? atr : currentPrice * 0.002;
-
-        let entryLow, entryHigh, sl, tp1, tp2, tp3;
-
-        if (isBuy) {
-            entryLow = +(currentPrice - step * 0.3).toFixed(decimals);
-            entryHigh = +(currentPrice + step * 0.1).toFixed(decimals);
-            sl = +(entryLow - step * 1.5).toFixed(decimals);
-            tp1 = +(entryHigh + step * 1.5).toFixed(decimals);
-            tp2 = +(entryHigh + step * 2.4).toFixed(decimals);
-            tp3 = +(entryHigh + step * 3.5).toFixed(decimals);
-        } else {
-            entryLow = +(currentPrice - step * 0.1).toFixed(decimals);
-            entryHigh = +(currentPrice + step * 0.3).toFixed(decimals);
-            sl = +(entryHigh + step * 1.5).toFixed(decimals);
-            tp1 = +(entryLow - step * 1.5).toFixed(decimals);
-            tp2 = +(entryLow - step * 2.4).toFixed(decimals);
-            tp3 = +(entryLow - step * 3.5).toFixed(decimals);
-        }
-
-        const avgEntry = (entryLow + entryHigh) / 2;
-        const rrRatio = (Math.abs(tp2 - avgEntry) / Math.abs(avgEntry - sl)).toFixed(1);
-        const poc4h = +(m15Closes.slice(-16).reduce(function(a, b) { return a + b; }, 0) / 16).toFixed(decimals);
-
-        res.json({
-            symbol: symbol,
-            action: action,
-            source: isInternal ? 'BO PHAN TICH NOI BO' : 'AI ASTRO CLOUD',
-            time: new Date().toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }),
-            price: currentPrice,
-            decimals: decimals,
-            confidence: confidence,
-            levels: {
-                entryLow: entryLow,
-                entryHigh: entryHigh,
-                sl: sl,
-                tp1: tp1,
-                tp2: tp2,
-                tp3: tp3,
-                rr: '1 : ' + rrRatio
-            },
-            reasons: [
-                'Khung M15 ' + (isM15Bullish ? 'tang (+28)' : 'giam (-24)') + ', RSI ' + rsi + ', EMA20 ' + (isM15Bullish ? 'tren' : 'duoi') + ' EMA50.',
-                'Khung lon hon H1 ' + (isH1Bullish ? 'tang (+31)' : 'giam (-29)') + '.',
-                'Gia ' + (currentPrice >= poc4h ? 'tren' : 'duoi') + ' vung gia tri 4 gio (POC ' + poc4h + ').',
-                'Bien dong trung binh (ATR M15): ' + step.toFixed(decimals) + ' gia.'
-            ],
-            quota: quotaState
-        });
-
-    } catch (error) {
-        res.status(500).json({ error: 'Loi API: ' + error.message });
-    }
-});
-
-if (require.main === module) {
-    app.listen(PORT, function() {
-        console.log('Server running on port ' + PORT);
-    });
-}
-
-module.exports = app;
