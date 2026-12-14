@@ -12,6 +12,11 @@ app.use(express.static(path.join(__dirname, 'public')));
 
 let quotaState = { date: new Date().toDateString(), used: 0, max: 100 };
 
+function at(arr, i) {
+    if (!arr || arr.length === 0) return undefined;
+    return i < 0 ? arr[arr.length + i] : arr[i];
+}
+
 function checkAndResetQuota() {
     const today = new Date().toDateString();
     if (quotaState.date !== today) {
@@ -81,7 +86,7 @@ async function fetchCandles(symbol, tf, limit) {
         yUrl.searchParams.set('_t', Date.now());
 
         const hdr = { 'User-Agent': 'Mozilla/5.0', 'Cache-Control': 'no-cache' };
-        const reqs = [axios.get(yUrl.toString(), { timeout: 6000, headers: hdr })];
+        const reqs = new Array(axios.get(yUrl.toString(), { timeout: 6000, headers: hdr }));
 
         if (symbol === 'XAUUSD' || symbol === 'EURUSD') {
             const base = symbol === 'XAUUSD' ? 'XAU' : 'EUR';
@@ -92,40 +97,41 @@ async function fetchCandles(symbol, tf, limit) {
         }
 
         const res = await Promise.all(reqs);
-        const q = res[0].data.chart.result[0].indicators.quote[0];
-        const fut = res[0].data.chart.result[0].meta.regularMarketPrice;
+        const r0 = res.at(0).data.chart.result.at(0);
+        const q = r0.indicators.quote.at(0);
+        const fut = r0.meta.regularMarketPrice;
 
         let bid = null;
-        if (res[1] && Array.isArray(res[1].data) && res[1].data[0] && res[1].data[0].spreadProfilePrices) {
-            bid = parseFloat(res[1].data[0].spreadProfilePrices[0].bid);
+        const r1 = res.at(1);
+        if (r1 && Array.isArray(r1.data) && r1.data.length > 0 && r1.data.at(0).spreadProfilePrices) {
+            bid = parseFloat(r1.data.at(0).spreadProfilePrices.at(0).bid);
         }
 
         const off = (bid && fut) ? (bid - fut) : 0;
-        let c = [];
+        let c = new Array();
         for (let i = 0; i < q.close.length; i++) {
-            if (q.close[i] !== null && q.high[i] !== null && q.low[i] !== null) {
-                c.push({
-                    open: (q.open && q.open[i] !== null) ? q.open[i] + off : q.close[i] + off,
-                    high: q.high[i] + off,
-                    low: q.low[i] + off,
-                    close: q.close[i] + off
-                });
+            const cl = q.close.at(i);
+            const hi = q.high.at(i);
+            const lo = q.low.at(i);
+            if (cl !== null && hi !== null && lo !== null) {
+                const op = (q.open && q.open.at(i) !== null) ? q.open.at(i) + off : cl + off;
+                c.push({ open: op, high: hi + off, low: lo + off, close: cl + off });
             }
         }
         if (tf === 'H4') {
-            const h4 = [];
+            const h4 = new Array();
             for (let j = 0; j < c.length; j += 4) {
                 const ch = c.slice(j, j + 4);
                 h4.push({
-                    open: ch[0].open,
+                    open: ch.at(0).open,
                     high: Math.max.apply(null, ch.map(function(x) { return x.high; })),
                     low: Math.min.apply(null, ch.map(function(x) { return x.low; })),
-                    close: ch[ch.length - 1].close
+                    close: ch.at(-1).close
                 });
             }
             c = h4;
         }
-        if (c.length > 0 && bid) c[c.length - 1].close = bid;
+        if (c.length > 0 && bid) c.at(-1).close = bid;
         return c.slice(-limit);
     }
 
@@ -138,10 +144,10 @@ async function fetchCandles(symbol, tf, limit) {
     const r = await axios.get(u.toString(), { timeout: 6000 });
     return r.data.data.slice(0, limit).reverse().map(function(x) {
         return {
-            open: parseFloat(x[1]),
-            high: parseFloat(x[3]),
-            low: parseFloat(x[4]),
-            close: parseFloat(x[2])
+            open: parseFloat(x.at(1)),
+            high: parseFloat(x.at(3)),
+            low: parseFloat(x.at(4)),
+            close: parseFloat(x.at(2))
         };
     });
 }
@@ -149,8 +155,8 @@ async function fetchCandles(symbol, tf, limit) {
 function ema(p, n) {
     if (!p || p.length === 0) return 0;
     const k = 2 / (n + 1);
-    let e = p[0];
-    for (let i = 1; i < p.length; i++) e = p[i] * k + e * (1 - k);
+    let e = p.at(0);
+    for (let i = 1; i < p.length; i++) e = p.at(i) * k + e * (1 - k);
     return e;
 }
 
@@ -159,13 +165,13 @@ function rsi(p, n) {
     if (p.length <= n) return 50;
     let avgGain = 0, avgLoss = 0;
     for (let i = 1; i <= n; i++) {
-        const diff = p[i] - p[i - 1];
+        const diff = p.at(i) - p.at(i - 1);
         if (diff >= 0) avgGain += diff; else avgLoss -= diff;
     }
     avgGain /= n;
     avgLoss /= n;
     for (let i = n + 1; i < p.length; i++) {
-        const diff = p[i] - p[i - 1];
+        const diff = p.at(i) - p.at(i - 1);
         const gain = diff > 0 ? diff : 0;
         const loss = diff < 0 ? -diff : 0;
         avgGain = (avgGain * (n - 1) + gain) / n;
@@ -178,17 +184,19 @@ function rsi(p, n) {
 function atr(c, n) {
     n = n || 14;
     if (c.length <= n) return 0;
-    const trList = [];
+    const trList = new Array();
     for (let i = 1; i < c.length; i++) {
+        const cur = c.at(i);
+        const prev = c.at(i - 1);
         trList.push(Math.max(
-            c[i].high - c[i].low,
-            Math.abs(c[i].high - c[i - 1].close),
-            Math.abs(c[i].low - c[i - 1].close)
+            cur.high - cur.low,
+            Math.abs(cur.high - prev.close),
+            Math.abs(cur.low - prev.close)
         ));
     }
     let val = trList.slice(0, n).reduce(function(a, b) { return a + b; }, 0) / n;
     for (let i = n; i < trList.length; i++) {
-        val = (val * (n - 1) + trList[i]) / n;
+        val = (val * (n - 1) + trList.at(i)) / n;
     }
     return val;
 }
@@ -196,36 +204,38 @@ function atr(c, n) {
 function adx(c, n) {
     n = n || 14;
     if (c.length < n * 2 + 1) return 20;
-    const tr = [], pDM = [], mDM = [];
+    const tr = new Array(), pDM = new Array(), mDM = new Array();
     for (let i = 1; i < c.length; i++) {
-        const up = c[i].high - c[i - 1].high;
-        const dn = c[i - 1].low - c[i].low;
+        const cur = c.at(i);
+        const prev = c.at(i - 1);
+        const up = cur.high - prev.high;
+        const dn = prev.low - cur.low;
         pDM.push((up > dn && up > 0) ? up : 0);
         mDM.push((dn > up && dn > 0) ? dn : 0);
         tr.push(Math.max(
-            c[i].high - c[i].low,
-            Math.abs(c[i].high - c[i - 1].close),
-            Math.abs(c[i].low - c[i - 1].close)
+            cur.high - cur.low,
+            Math.abs(cur.high - prev.close),
+            Math.abs(cur.low - prev.close)
         ));
     }
     let sTR = tr.slice(0, n).reduce(function(a, b) { return a + b; }, 0);
     let sPDM = pDM.slice(0, n).reduce(function(a, b) { return a + b; }, 0);
     let sMDM = mDM.slice(0, n).reduce(function(a, b) { return a + b; }, 0);
 
-    const dxList = [];
+    const dxList = new Array();
     for (let i = n; i < tr.length; i++) {
-        sTR = sTR - (sTR / n) + tr[i];
-        sPDM = sPDM - (sPDM / n) + pDM[i];
-        sMDM = sMDM - (sMDM / n) + mDM[i];
+        sTR = sTR - (sTR / n) + tr.at(i);
+        sPDM = sPDM - (sPDM / n) + pDM.at(i);
+        sMDM = sMDM - (sMDM / n) + mDM.at(i);
         const pDI = sTR ? (sPDM / sTR) * 100 : 0;
         const mDI = sTR ? (sMDM / sTR) * 100 : 0;
         const sumDI = pDI + mDI;
         dxList.push(sumDI ? (Math.abs(pDI - mDI) / sumDI) * 100 : 0);
     }
-    if (dxList.length < n) return Math.round(dxList[dxList.length - 1] || 20);
+    if (dxList.length < n) return Math.round(dxList.at(-1) || 20);
     let adxVal = dxList.slice(0, n).reduce(function(a, b) { return a + b; }, 0) / n;
     for (let i = n; i < dxList.length; i++) {
-        adxVal = (adxVal * (n - 1) + dxList[i]) / n;
+        adxVal = (adxVal * (n - 1) + dxList.at(i)) / n;
     }
     return Math.round(adxVal);
 }
@@ -252,21 +262,15 @@ app.post('/api/analyze', async function(req, res) {
             fetchCandles(symbol, 'H4', 60)
         ]);
 
-        const c5 = all[0].map(function(x) { return x.close; });
-        const c15 = all[1].map(function(x) { return x.close; });
-        const c1h = all[2].map(function(x) { return x.close; });
-        const c4h = all[3].map(function(x) { return x.close; });
+        const m5 = all.at(0);
+        const m15 = all.at(1);
+        const h1 = all.at(2);
+        const h4 = all.at(3);
 
-        const pr = c5[c5.length - 1];
+        const c5 = m5.map(function(x) { return x.close; });
+        const c15 = m15.map(function(x) { return x.close; });
+        const c1h = h1.map(function(x) { return x.close; });
+        const c4h = h4.map(function(x) { return x.close; });
+
+        const pr = c5.at(-1);
         const session = getSessionInfoVN();
-        const isGold = (symbol === 'XAUUSD' || symbol === 'PAXGUSDT');
-
-        const ema20_5 = ema(c5, 20), ema50_5 = ema(c5, 50);
-        const ema20_15 = ema(c15, 20), ema50_15 = ema(c15, 50);
-        const ema20_1h = ema(c1h, 20), ema50_1h = ema(c1h, 50);
-        const ema20_4h = ema(c4h, 20);
-
-        const up5 = ema20_5 > ema50_5 && pr >= ema50_5;
-        const up15 = ema20_15 > ema50_15;
-        const up1h = ema20_1h > ema50_1h;
-        const up4h = pr > ema20_4h;
