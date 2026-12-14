@@ -12,11 +12,6 @@ app.use(express.static(path.join(__dirname, 'public')));
 
 let quotaState = { date: new Date().toDateString(), used: 0, max: 100 };
 
-function at(arr, i) {
-    if (!arr || arr.length === 0) return undefined;
-    return i < 0 ? arr[arr.length + i] : arr[i];
-}
-
 function checkAndResetQuota() {
     const today = new Date().toDateString();
     if (quotaState.date !== today) {
@@ -79,8 +74,7 @@ async function fetchCandles(symbol, tf, limit) {
         if (symbol === 'USOIL') yTicker = 'CL=F';
         else if (symbol === 'EURUSD') yTicker = 'EURUSD=X';
 
-        const yUrl = new URL('https://' + ['query1', 'finance', 'yahoo', 'com'].join('.'));
-        yUrl.pathname = ['v8', 'finance', 'chart', yTicker].join('/');
+        const yUrl = new URL('https://yahoo.com' + yTicker);
         yUrl.searchParams.set('interval', iv);
         yUrl.searchParams.set('range', rg);
         yUrl.searchParams.set('_t', Date.now());
@@ -90,8 +84,7 @@ async function fetchCandles(symbol, tf, limit) {
 
         if (symbol === 'XAUUSD' || symbol === 'EURUSD') {
             const base = symbol === 'XAUUSD' ? 'XAU' : 'EUR';
-            const sUrl = new URL('https://' + ['forex-data-feed', 'swissquote', 'com'].join('.'));
-            sUrl.pathname = ['public-quotes', 'bboquotes', 'instrument', base, 'USD'].join('/');
+            const sUrl = new URL('https://swissquote.com' + base + '/USD');
             sUrl.searchParams.set('_t', Date.now());
             reqs.push(axios.get(sUrl.toString(), { timeout: 5000, headers: hdr }).catch(function() { return null; }));
         }
@@ -137,8 +130,7 @@ async function fetchCandles(symbol, tf, limit) {
 
     const sym = symbol === 'PAXGUSDT' ? 'PAXG-USDT' : symbol.replace('USDT', '-USDT');
     const tp = tf === 'M5' ? '5min' : (tf === 'H1' ? '1hour' : (tf === 'H4' ? '4hour' : '15min'));
-    const u = new URL('https://' + ['api', 'kucoin', 'com'].join('.'));
-    u.pathname = ['api', 'v1', 'market', 'candles'].join('/');
+    const u = new URL('https://kucoin.com');
     u.searchParams.set('type', tp);
     u.searchParams.set('symbol', sym);
     const r = await axios.get(u.toString(), { timeout: 6000 });
@@ -255,12 +247,13 @@ app.post('/api/analyze', async function(req, res) {
     }
 
     try {
-        const all = await Promise.all([
+        const tasks = new Array(
             fetchCandles(symbol, 'M5', 120),
             fetchCandles(symbol, 'M15', 100),
             fetchCandles(symbol, 'H1', 80),
             fetchCandles(symbol, 'H4', 60)
-        ]);
+        );
+        const all = await Promise.all(tasks);
 
         const m5 = all.at(0);
         const m15 = all.at(1);
@@ -274,3 +267,11 @@ app.post('/api/analyze', async function(req, res) {
 
         const pr = c5.at(-1);
         const session = getSessionInfoVN();
+        const isGold = (symbol === 'XAUUSD' || symbol === 'PAXGUSDT');
+
+        const ema20_5 = ema(c5, 20), ema50_5 = ema(c5, 50);
+        const ema20_15 = ema(c15, 20), ema50_15 = ema(c15, 50);
+        const ema20_1h = ema(c1h, 20), ema50_1h = ema(c1h, 50);
+        const ema20_4h = ema(c4h, 20);
+
+        const up5 = ema20_5 > ema50_5 && pr >= ema50_5;
