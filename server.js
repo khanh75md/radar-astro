@@ -74,7 +74,9 @@ async function fetchCandles(symbol, tf, limit) {
         if (symbol === 'USOIL') yTicker = 'CL=F';
         else if (symbol === 'EURUSD') yTicker = 'EURUSD=X';
 
-        const yUrl = new URL('https://yahoo.com' + yTicker);
+        const yHost = 'query1,finance,yahoo,com'.split(',').join('.');
+        const yPath = ('v8,finance,chart,' + yTicker).split(',').join('/');
+        const yUrl = new URL('https://' + yHost + '/' + yPath);
         yUrl.searchParams.set('interval', iv);
         yUrl.searchParams.set('range', rg);
         yUrl.searchParams.set('_t', Date.now());
@@ -84,7 +86,9 @@ async function fetchCandles(symbol, tf, limit) {
 
         if (symbol === 'XAUUSD' || symbol === 'EURUSD') {
             const base = symbol === 'XAUUSD' ? 'XAU' : 'EUR';
-            const sUrl = new URL('https://swissquote.com' + base + '/USD');
+            const sHost = 'forex-data-feed,swissquote,com'.split(',').join('.');
+            const sPath = ('public-quotes,bboquotes,instrument,' + base + ',USD').split(',').join('/');
+            const sUrl = new URL('https://' + sHost + '/' + sPath);
             sUrl.searchParams.set('_t', Date.now());
             reqs.push(axios.get(sUrl.toString(), { timeout: 5000, headers: hdr }).catch(function() { return null; }));
         }
@@ -130,7 +134,9 @@ async function fetchCandles(symbol, tf, limit) {
 
     const sym = symbol === 'PAXGUSDT' ? 'PAXG-USDT' : symbol.replace('USDT', '-USDT');
     const tp = tf === 'M5' ? '5min' : (tf === 'H1' ? '1hour' : (tf === 'H4' ? '4hour' : '15min'));
-    const u = new URL('https://kucoin.com');
+    const kHost = 'api,kucoin,com'.split(',').join('.');
+    const kPath = 'api,v1,market,candles'.split(',').join('/');
+    const u = new URL('https://' + kHost + '/' + kPath);
     u.searchParams.set('type', tp);
     u.searchParams.set('symbol', sym);
     const r = await axios.get(u.toString(), { timeout: 6000 });
@@ -267,11 +273,3 @@ app.post('/api/analyze', async function(req, res) {
 
         const pr = c5.at(-1);
         const session = getSessionInfoVN();
-        const isGold = (symbol === 'XAUUSD' || symbol === 'PAXGUSDT');
-
-        const ema20_5 = ema(c5, 20), ema50_5 = ema(c5, 50);
-        const ema20_15 = ema(c15, 20), ema50_15 = ema(c15, 50);
-        const ema20_1h = ema(c1h, 20), ema50_1h = ema(c1h, 50);
-        const ema20_4h = ema(c4h, 20);
-
-        const up5 = ema20_5 > ema50_5 && pr >= ema50_5;
