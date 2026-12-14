@@ -178,7 +178,7 @@ function rsi(p, n) {
 function atr(c, n) {
     n = n || 14;
     if (c.length <= n) return 0;
-    let trList = [];
+    const trList = [];
     for (let i = 1; i < c.length; i++) {
         trList.push(Math.max(
             c[i].high - c[i].low,
@@ -196,7 +196,7 @@ function atr(c, n) {
 function adx(c, n) {
     n = n || 14;
     if (c.length < n * 2 + 1) return 20;
-    let tr = [], pDM = [], mDM = [];
+    const tr = [], pDM = [], mDM = [];
     for (let i = 1; i < c.length; i++) {
         const up = c[i].high - c[i - 1].high;
         const dn = c[i - 1].low - c[i].low;
@@ -212,7 +212,7 @@ function adx(c, n) {
     let sPDM = pDM.slice(0, n).reduce(function(a, b) { return a + b; }, 0);
     let sMDM = mDM.slice(0, n).reduce(function(a, b) { return a + b; }, 0);
 
-    let dxList = [];
+    const dxList = [];
     for (let i = n; i < tr.length; i++) {
         sTR = sTR - (sTR / n) + tr[i];
         sPDM = sPDM - (sPDM / n) + pDM[i];
@@ -270,5 +270,3 @@ app.post('/api/analyze', async function(req, res) {
         const up15 = ema20_15 > ema50_15;
         const up1h = ema20_1h > ema50_1h;
         const up4h = pr > ema20_4h;
-
-        const rVal5 = rsi(c5, 14);
