@@ -84,3 +84,6 @@ async function processAnalyze(req, res, forceR) {
 
 app.get('/', function(req, res) { res.sendFile(path.join(process.cwd(), 'public', 'index.html')); });
 app.post('/api/analyze', function(req, res) { return processAnalyze(req, res, false); });
+app.post('/api/r-analyze', function(req, res) { return processAnalyze(req, res, true); });
+if (require.main === module) app.listen(PORT);
+module.exports = app;
