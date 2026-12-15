@@ -130,13 +130,24 @@ function scan() {
     if (!res.ok) { document.getElementById('sum').innerText = d.error || 'Lỗi từ Server'; btn.innerText = '⚡ QUÉT DỮ LIỆU THỊ TRƯỜNG THẬT'; return; }
     q = getLocalQuota(); q.used = Math.min(q.max, q.used + 1); localStorage.setItem('astro_quota', JSON.stringify(q)); renderQuota(q);
 
-    var dec = d.decimals || 2, buy = d.action === 'MUA', actEl = document.getElementById('act');
-    actEl.innerText = d.action; actEl.className = buy ? 'act' : 'act sell';
+    var dec = d.decimals || 2, isWait = d.isWait === true, dir = d.trendDir || d.action, buy = dir === 'MUA';
+    var actEl = document.getElementById('act');
+    actEl.innerText = d.action;
+    if (isWait) {
+      actEl.className = 'act';
+      actEl.style.color = '#fbbf24';
+      actEl.style.fontSize = '21px';
+    } else {
+      actEl.className = buy ? 'act' : 'act sell';
+      actEl.style.color = '';
+      actEl.style.fontSize = '28px';
+    }
+
     document.getElementById('src').innerText = d.source; document.getElementById('tm').innerText = d.time;
     document.getElementById('pr').innerText = fNum(d.price, o, dec);
     document.getElementById('cf').innerText = d.confidence + '%';
     document.getElementById('cBar').style.width = d.confidence + '%';
-    document.getElementById('cBar').style.background = buy ? '#2ecc71' : '#ff4d4f';
+    document.getElementById('cBar').style.background = isWait ? '#fbbf24' : (buy ? '#2ecc71' : '#ff4d4f');
 
     var e1 = fNum(d.levels.entryLow, o, dec), e2 = fNum(d.levels.entryHigh, o, dec), sl = fNum(d.levels.sl, o, dec);
     var t1 = fNum(d.levels.tp1, o, dec), t2 = fNum(d.levels.tp2, o, dec), t3 = fNum(d.levels.tp3, o, dec);
@@ -145,7 +156,9 @@ function scan() {
     document.getElementById('t2').innerText = t2; document.getElementById('t3').innerText = t3;
     document.getElementById('rr').innerText = d.levels.rr;
 
-    document.getElementById('sum').innerText = 'Kiểu SCALPING (' + sym + '): ưu tiên ' + d.action + '. Vào vùng ' + e1 + '–' + e2 + ', SL ' + sl + ', TP1 ' + t1 + ', TP2 ' + t2 + '.';
+    document.getElementById('sum').innerText = isWait
+      ? '[R-PRO] Thị trường (' + sym + ') đang Sideway hoặc lệch pha 3 khung — KHUYẾN NGHỊ ĐỨNG NGOÀI. Nếu canh Limit theo hướng ' + dir + ': vùng ' + e1 + '–' + e2 + ', SL ' + sl + '.'
+      : 'Kiểu SCALPING (' + sym + '): ưu tiên ' + dir + '. Vào vùng ' + e1 + '–' + e2 + ', SL ' + sl + ', TP1 ' + t1 + ', TP2 ' + t2 + '.';
     document.getElementById('cn').innerHTML = '<b>ĐIỀU KIỆN HỦY:</b> Nến đóng ' + (buy ? 'dưới ' : 'trên ') + sl + ' thì thoát lệnh.';
     document.getElementById('rs').innerHTML = d.reasons.map(function(x) { return '<li>' + x + '</li>'; }).join('');
     btn.innerText = '⚡ QUÉT DỮ LIỆU THỊ TRƯỜNG THẬT';
