@@ -147,17 +147,12 @@ async function processAnalyze(req, res, forceR) {
         const c5 = m5.map(function(x) { return x.close; }), c15 = m15.map(function(x) { return x.close; });
         const c1h = h1.map(function(x) { return x.close; }), c4h = h4.map(function(x) { return x.close; });
 
-        const pr = c5.at(-1);
-        const session = getSessionInfoVN(isR);
-        const isGold = (symbol === 'XAUUSD' || symbol === 'PAXGUSDT');
-
+        const pr = c5.at(-1), session = getSessionInfoVN(isR), isGold = (symbol === 'XAUUSD' || symbol === 'PAXGUSDT');
         const up5 = ema(c5, 20) > ema(c5, 50) && pr >= ema(c5, 50);
         const up15 = isR ? (ema(c15, 20) > ema(c15, 50) && pr >= ema(c15, 50)) : (ema(c15, 20) > ema(c15, 50));
-        const up1h = ema(c1h, 20) > ema(c1h, 50);
-        const up4h = pr > ema(c4h, 20);
+        const up1h = ema(c1h, 20) > ema(c1h, 50), up4h = pr > ema(c4h, 20);
 
-        const rVal5 = rsi(c5, 14), rVal15 = rsi(c15, 14);
-        const adxVal5 = adx(m5, 14), adxVal15 = adx(m15, 14);
+        const rVal5 = rsi(c5, 14), rVal15 = rsi(c15, 14), adxVal15 = adx(m15, 14);
         const a5 = atr(m5, 14) || pr * 0.001, a15 = atr(m15, 14) || pr * 0.002;
 
         const isBuy = isGold ? up15 : up5;
@@ -193,3 +188,5 @@ async function processAnalyze(req, res, forceR) {
             source: isR ? 'PHIÊN BẢN R • SNIPER PRO' : (isGold ? 'RADAR + SNIPER PRO' : 'RADAR ĐA KHUNG'),
             time: new Date().toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }),
             price: pr, decimals: dec, confidence: conf,
+            levels: { entryLow: e1, entryHigh: e2, sl: sl, tp1: t1, tp2: t2, tp3: t3, rr: '1 : ' + rr },
+            reasons: new Array(
