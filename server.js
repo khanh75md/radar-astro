@@ -88,6 +88,7 @@ async function processAnalyze(req, res, forceR) {
         const rVal5 = rsi(c5, 14), rVal15 = rsi(c15, 14), adxVal15 = adx(m15, 14), a5 = atr(m5, 14) || pr * 0.001, a15 = atr(m15, 14) || pr * 0.002;
         const isBuy = isGold ? up15 : up5, triggerReady = isR ? ((up5 === up15) && (up15 === up1h)) : (isGold ? (up5 === up15) : true);
         const isOver = isBuy ? (rVal5 >= 72 || rVal15 >= 75) : (rVal5 <= 28 || rVal15 <= 25), isSideway = adxVal15 < 20;
+        const isWait = isR && (isSideway || !triggerReady || session.name === 'GIAO PHIÊN');
         const conf = Math.max(42, Math.min((isR ? 54 : 58) + (triggerReady ? 18 : -6) + (isBuy === up1h ? 10 : -5) + (isBuy === up4h ? 7 : 0) + (isSideway ? -12 : 6) + (isOver ? -8 : 0), 95));
         const dec = symbol === 'EURUSD' ? 5 : (pr < 10 ? 4 : 2), baseAtr = isGold ? (a15 * 0.68 * session.atrMult) : (a5 * session.atrMult), pull = (isOver || !triggerReady) ? 0.65 : 0.35;
         const e1 = +(isBuy ? pr - baseAtr * pull : pr - baseAtr * 0.12).toFixed(dec), e2 = +(isBuy ? pr + baseAtr * 0.12 : pr + baseAtr * pull).toFixed(dec), mid = (e1 + e2) / 2;
@@ -96,13 +97,11 @@ async function processAnalyze(req, res, forceR) {
         const t2 = +(isBuy ? mid + risk * 1.8 * session.tpMult : mid - risk * 1.8 * session.tpMult).toFixed(dec);
         const t3 = +(isBuy ? mid + risk * 2.6 * session.tpMult : mid - risk * 2.6 * session.tpMult).toFixed(dec);
         const rr = risk > 0 ? (Math.abs(t2 - mid) / risk).toFixed(1) : '1.8', okH4 = (isBuy && up4h) || (!isBuy && !up4h);
-        const statusNote = isSideway ? 'CẢNH BÁO SIDEWAY (ADX M15: ' + adxVal15 + '): Biên độ hẹp, dễ quét 2 đầu — cân nhắc đứng ngoài.' : (!triggerReady ? 'CHỜ NHỊP ĐỒNG THUẬN: Khung nhỏ chưa khớp pha khung lớn — ưu tiên canh Limit ở vùng Entry.' : 'TÍN HIỆU XÁC NHẬN (ADX M15: ' + adxVal15 + '): Đủ điều kiện vào chiều ' + (isBuy ? 'MUA.' : 'BÁN.'));
-        res.json({ symbol: symbol, action: isBuy ? 'MUA' : 'BÁN', source: isR ? 'PHIÊN BẢN R • SNIPER PRO' : (isGold ? 'RADAR + SNIPER PRO' : 'RADAR ĐA KHUNG'), time: new Date().toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }), price: pr, decimals: dec, confidence: conf, levels: { entryLow: e1, entryHigh: e2, sl: sl, tp1: t1, tp2: t2, tp3: t3, rr: '1 : ' + rr }, reasons: new Array(session.note, statusNote, 'EMA Đa khung: M5 ' + (up5 ? 'TĂNG' : 'GIẢM') + ' (RSI ' + rVal5 + ') | M15 ' + (up15 ? 'TĂNG' : 'GIẢM') + ' | H1 ' + (up1h ? 'TĂNG' : 'GIẢM') + '.', okH4 ? 'La bàn H4: THUẬN SÓNG LỚN (Ưu tiên gồng TP2 - TP3).' : 'La bàn H4: NGƯỢC SÓNG H4 (Đánh hồi ngắn, chốt chắc TP1 & dời SL hòa vốn).'), quota: quotaState });
+        const statusNote = isSideway ? 'CẢNH BÁO SIDEWAY (ADX M15: ' + adxVal15 + '): Biên độ hẹp, dễ quét 2 đầu — đứng ngoài quan sát.' : (!triggerReady ? 'CHỜ NHỊP ĐỒNG THUẬN: Khung M5/M15/H1 chưa đồng pha — đứng ngoài hoặc canh Limit vùng Entry.' : 'TÍN HIỆU XÁC NHẬN (ADX M15: ' + adxVal15 + '): Đủ điều kiện vào chiều ' + (isBuy ? 'MUA.' : 'BÁN.'));
+        const actLabel = isWait ? 'CHỜ / ĐỨNG NGOÀI' : (isBuy ? 'MUA' : 'BÁN');
+        res.json({ symbol: symbol, action: actLabel, trendDir: isBuy ? 'MUA' : 'BÁN', isWait: isWait, source: isR ? 'PHIÊN BẢN R • SNIPER PRO' : (isGold ? 'RADAR + SNIPER PRO' : 'RADAR ĐA KHUNG'), time: new Date().toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }), price: pr, decimals: dec, confidence: conf, levels: { entryLow: e1, entryHigh: e2, sl: sl, tp1: t1, tp2: t2, tp3: t3, rr: '1 : ' + rr }, reasons: new Array(session.note, statusNote, 'EMA Đa khung: M5 ' + (up5 ? 'TĂNG' : 'GIẢM') + ' (RSI ' + rVal5 + ') | M15 ' + (up15 ? 'TĂNG' : 'GIẢM') + ' | H1 ' + (up1h ? 'TĂNG' : 'GIẢM') + '.', okH4 ? 'La bàn H4: THUẬN SÓNG LỚN (Ưu tiên gồng TP2 - TP3).' : 'La bàn H4: NGƯỢC SÓNG H4 (Đánh hồi ngắn, chốt chắc TP1 & dời SL hòa vốn).'), quota: quotaState });
     } catch (e) { res.status(500).json({ error: 'Lỗi API: ' + e.message }); }
 }
 
 app.get('/', function(req, res) { res.sendFile(path.join(process.cwd(), 'public', 'index.html')); });
 app.post('/api/analyze', function(req, res) { return processAnalyze(req, res, false); });
-app.post('/api/r-analyze', function(req, res) { return processAnalyze(req, res, true); });
-if (require.main === module) app.listen(PORT);
-module.exports = app;
