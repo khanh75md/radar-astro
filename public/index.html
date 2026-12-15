@@ -95,96 +95,54 @@ var internal = true, useRMode = false, draw = true;
 var offEl = document.getElementById('off');
 if (localStorage.getItem('ro')) offEl.value = localStorage.getItem('ro');
 
-function getTodayVN() {
-  return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
-}
-
+function getTodayVN() { return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }); }
 function getLocalQuota() {
-  var today = getTodayVN();
-  var saved = null;
+  var today = getTodayVN(), saved = null;
   try { saved = JSON.parse(localStorage.getItem('astro_quota')); } catch (e) {}
-  if (!saved || saved.date !== today) {
-    saved = { date: today, used: 0, max: 100 };
-    localStorage.setItem('astro_quota', JSON.stringify(saved));
-  }
+  if (!saved || saved.date !== today) { saved = { date: today, used: 0, max: 100 }; localStorage.setItem('astro_quota', JSON.stringify(saved)); }
   return saved;
 }
-
 function renderQuota(q) {
   var rem = Math.max(0, q.max - q.used);
   document.getElementById('qTxt').innerText = q.used + ' / ' + q.max;
   document.getElementById('qBar').style.width = Math.min(100, (q.used / q.max * 100)) + '%';
   document.getElementById('qRem').innerText = 'Còn ' + rem + ' lượt. Làm mới lúc 0:00 mỗi ngày.';
 }
-
 renderQuota(getLocalQuota());
 
-function fNum(v, o, d) {
-  return (Number(v) + o).toFixed(d);
-}
+function fNum(v, o, d) { return (Number(v) + o).toFixed(d); }
 
-function scan(countQuota) {
+function scan() {
   var q = getLocalQuota();
-  if (!internal && q.used >= q.max) {
-    document.getElementById('sum').innerText = 'Đã hết 100 lượt hôm nay! Bật chế độ NỘI BỘ hoặc chờ 0:00 để làm mới.';
-    return;
-  }
-
-  var btn = document.getElementById('goBtn');
-  var sym = document.getElementById('sym').value;
-  var o = parseFloat(offEl.value) || 0;
+  if (!internal && q.used >= q.max) { document.getElementById('sum').innerText = 'Đã hết 100 lượt hôm nay!'; return; }
+  var btn = document.getElementById('goBtn'), sym = document.getElementById('sym').value, o = parseFloat(offEl.value) || 0;
   localStorage.setItem('ro', o);
   btn.innerText = '⏳ ĐANG PHÂN TÍCH...';
 
-  var apiPath = useRMode ? '/api/r-analyze' : '/api/analyze';
-
-  fetch(apiPath, {
+  fetch(useRMode ? '/api/r-analyze' : '/api/analyze', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ symbol: sym, isInternal: internal, mode: useRMode ? 'R' : 'STD' })
   })
-  .then(function(r) { return r.json().then(function(d) { return { ok: r.ok, data: d }; }); })
+  .then(function(r) { return r.text().then(function(txt) { try { return { ok: r.ok, data: JSON.parse(txt) }; } catch (e) { return { ok: false, data: { error: 'Lỗi server (' + r.status + ')' } }; } }); })
   .then(function(res) {
     var d = res.data;
-    if (!res.ok) {
-      document.getElementById('sum').innerText = d.error || 'Lỗi từ Server';
-      btn.innerText = '⚡ QUÉT DỮ LIỆU THỊ TRƯỜNG THẬT';
-      return;
-    }
+    if (!res.ok) { document.getElementById('sum').innerText = d.error || 'Lỗi từ Server'; btn.innerText = '⚡ QUÉT DỮ LIỆU THỊ TRƯỜNG THẬT'; return; }
+    q = getLocalQuota(); q.used = Math.min(q.max, q.used + 1); localStorage.setItem('astro_quota', JSON.stringify(q)); renderQuota(q);
 
-    if (countQuota) {
-      q = getLocalQuota();
-      q.used = Math.min(q.max, q.used + 1);
-      localStorage.setItem('astro_quota', JSON.stringify(q));
-    }
-    renderQuota(q);
-
-    var dec = d.decimals || 2;
-    var buy = d.action === 'MUA';
-    var actEl = document.getElementById('act');
-    actEl.innerText = d.action;
-    actEl.className = buy ? 'act' : 'act sell';
-
-    document.getElementById('src').innerText = d.source;
-    document.getElementById('tm').innerText = d.time;
+    var dec = d.decimals || 2, buy = d.action === 'MUA', actEl = document.getElementById('act');
+    actEl.innerText = d.action; actEl.className = buy ? 'act' : 'act sell';
+    document.getElementById('src').innerText = d.source; document.getElementById('tm').innerText = d.time;
     document.getElementById('pr').innerText = fNum(d.price, o, dec);
     document.getElementById('cf').innerText = d.confidence + '%';
     document.getElementById('cBar').style.width = d.confidence + '%';
     document.getElementById('cBar').style.background = buy ? '#2ecc71' : '#ff4d4f';
 
-    var e1 = fNum(d.levels.entryLow, o, dec);
-    var e2 = fNum(d.levels.entryHigh, o, dec);
-    var sl = fNum(d.levels.sl, o, dec);
-    var t1 = fNum(d.levels.tp1, o, dec);
-    var t2 = fNum(d.levels.tp2, o, dec);
-    var t3 = fNum(d.levels.tp3, o, dec);
-
-    document.getElementById('en').innerText = e1 + ' – ' + e2;
-    document.getElementById('en').className = 'val ' + (buy ? 'g' : 'r');
-    document.getElementById('sl').innerText = sl;
-    document.getElementById('t1').innerText = t1;
-    document.getElementById('t2').innerText = t2;
-    document.getElementById('t3').innerText = t3;
+    var e1 = fNum(d.levels.entryLow, o, dec), e2 = fNum(d.levels.entryHigh, o, dec), sl = fNum(d.levels.sl, o, dec);
+    var t1 = fNum(d.levels.tp1, o, dec), t2 = fNum(d.levels.tp2, o, dec), t3 = fNum(d.levels.tp3, o, dec);
+    document.getElementById('en').innerText = e1 + ' – ' + e2; document.getElementById('en').className = 'val ' + (buy ? 'g' : 'r');
+    document.getElementById('sl').innerText = sl; document.getElementById('t1').innerText = t1;
+    document.getElementById('t2').innerText = t2; document.getElementById('t3').innerText = t3;
     document.getElementById('rr').innerText = d.levels.rr;
 
     document.getElementById('sum').innerText = 'Kiểu SCALPING (' + sym + '): ưu tiên ' + d.action + '. Vào vùng ' + e1 + '–' + e2 + ', SL ' + sl + ', TP1 ' + t1 + ', TP2 ' + t2 + '.';
@@ -192,19 +150,17 @@ function scan(countQuota) {
     document.getElementById('rs').innerHTML = d.reasons.map(function(x) { return '<li>' + x + '</li>'; }).join('');
     btn.innerText = '⚡ QUÉT DỮ LIỆU THỊ TRƯỜNG THẬT';
   })
-  .catch(function(err) {
-    document.getElementById('sum').innerText = 'Lỗi kết nối: ' + err.message;
-    btn.innerText = '⚡ QUÉT DỮ LIỆU THỊ TRƯỜNG THẬT';
-  });
+  .catch(function(err) { document.getElementById('sum').innerText = 'Lỗi kết nối: ' + err.message; btn.innerText = '⚡ QUÉT DỮ LIỆU THỊ TRƯỜNG THẬT'; });
 }
 
-document.getElementById('goBtn').onclick = function() { scan(true); };
-document.getElementById('sym').onchange = function() { scan(true); };
-
-document.getElementById('mBtn').onclick = function() {
-  internal = !internal;
-  this.innerText = internal ? 'NỘI BỘ: BẬT' : 'NỘI BỘ: TẮT';
-  this.style.background = internal ? '#8c6d23' : '#262932';
+document.getElementById('goBtn').onclick = scan;
+document.getElementById('sym').onchange = scan;
+offEl.onchange = scan;
+document.getElementById('rBtn').onclick = function() { useRMode = !useRMode; this.style.background = useRMode ? '#8a1111' : '#1f242d'; this.innerText = useRMode ? 'BẢN: R-PRO' : 'BẢN: CHUẨN'; scan(); };
+document.getElementById('mBtn').onclick = function() { internal = !internal; this.style.background = internal ? '#8c6d23' : '#1f242d'; this.style.color = internal ? '#000' : '#e5c158'; this.innerText = internal ? 'NỘI BỘ: BẬT' : 'NỘI BỘ: TẮT'; };
+document.getElementById('cBtn').onclick = function() { draw = !draw; this.innerText = draw ? '· ĐANG VẼ BIỂU ĐỒ' : 'VẼ LÊN BIỂU ĐỒ'; };
+document.getElementById('sBtn').onclick = function() { if (!('speechSynthesis' in window)) return; window.speechSynthesis.cancel(); var u = new SpeechSynthesisUtterance(document.getElementById('sum').innerText); u.lang = 'vi-VN'; window.speechSynthesis.speak(u); };
+scan();
 </script>
 </body>
 </html>
